@@ -1,0 +1,329 @@
+{
+  "records": [
+    {
+      "case_id": "PII_00",
+      "surrogate_case_id": "SUR_00",
+      "session_id": "blind-t01-00",
+      "source_id": "165771",
+      "row_idx": 10,
+      "raw_text": "I'm Garrick Murray. I will be picking up the test results for patient Leuschke. We've been assigned number 2191941526453503 for identification.",
+      "surrogate_text": "I'm Malcolm Yates. I will be picking up the test results for patient Yvette. We've been assigned number 2191941526453503 for identification.",
+      "entities": [
+        {
+          "type": "NAME",
+          "real": "Garrick Murray",
+          "twin": "Malcolm Yates"
+        },
+        {
+          "type": "NAME",
+          "real": "Leuschke",
+          "twin": "Yvette"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_01",
+      "surrogate_case_id": "SUR_01",
+      "session_id": "blind-t01-01",
+      "source_id": "165773",
+      "row_idx": 12,
+      "raw_text": "Cardiac consult reminder for Stephen on 10/03/1976 at 4:40 AM. Commute to our clinic at S Broadway 61915, Port Diegostead near [-56.5612,-68.9245].",
+      "surrogate_text": "Cardiac consult reminder for Malcolm on 10/03/1976 at 4:40 AM. Commute to our clinic at Willowbrook St 61915, Port Diegostead near [-56.5612,-68.9245].",
+      "entities": [
+        {
+          "type": "ADDRESS",
+          "real": "S Broadway",
+          "twin": "Willowbrook St"
+        },
+        {
+          "type": "NAME",
+          "real": "Stephen",
+          "twin": "Malcolm"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_02",
+      "surrogate_case_id": "SUR_02",
+      "session_id": "blind-t01-02",
+      "source_id": "165781",
+      "row_idx": 20,
+      "raw_text": "Dr. Feeney, we'd like to share a study on Barnstable Town's education trends. It'll be an interesting reference point. I'll email it, Jana_Collier@hotmail.com, with intriguing insights along with the data.",
+      "surrogate_text": "Dr. Elara, we'd like to share a study on Barnstable Town's education trends. It'll be an interesting reference point. I'll email it, tamsin.vaughn29@ironwood-labs.org, with intriguing insights along with the data.",
+      "entities": [
+        {
+          "type": "EMAIL",
+          "real": "Jana_Collier@hotmail.com",
+          "twin": "tamsin.vaughn29@ironwood-labs.org"
+        },
+        {
+          "type": "NAME",
+          "real": "Feeney",
+          "twin": "Elara"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_03",
+      "surrogate_case_id": "SUR_03",
+      "session_id": "blind-t01-03",
+      "source_id": "165802",
+      "row_idx": 41,
+      "raw_text": "Hi Hosea, can you confirm your SSN 479-13-8850 and DOB 11/43 for the ICU record? We have a slot in the Southwest wing. And if there's any changes in your personal info, REPORT IMMEDIATELY IN THE SYSTEM.",
+      "surrogate_text": "Hi Imogen, can you confirm your SSN 324-35-0416 and DOB 11/43 for the ICU record? We have a slot in the Southwest wing. And if there's any changes in your personal info, REPORT IMMEDIATELY IN THE SYSTEM.",
+      "entities": [
+        {
+          "type": "SSN",
+          "real": "479-13-8850",
+          "twin": "324-35-0416"
+        },
+        {
+          "type": "NAME",
+          "real": "Hosea",
+          "twin": "Imogen"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_04",
+      "surrogate_case_id": "SUR_04",
+      "session_id": "blind-t01-04",
+      "source_id": "165803",
+      "row_idx": 42,
+      "raw_text": "\"Nels, the code you submitted for the networking assignment shows similarities with Abby's code, notably the part dealing with MAC db:c0:c1:05:bf:5d. Please clarify.\"",
+      "surrogate_text": "\"Yvette, the code you submitted for the networking assignment shows similarities with Rosalind's code, notably the part dealing with MAC db:c0:c1:05:bf:5d. Please clarify.\"",
+      "entities": [
+        {
+          "type": "NAME",
+          "real": "Nels",
+          "twin": "Yvette"
+        },
+        {
+          "type": "NAME",
+          "real": "Abby",
+          "twin": "Rosalind"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_05",
+      "surrogate_case_id": "SUR_05",
+      "session_id": "blind-t01-05",
+      "source_id": "165808",
+      "row_idx": 47,
+      "raw_text": "Dear Rocky, the results prove the efficacy of alternative medicine on people your age (40). For details, connect to Isobel_Aufderhar@gmail.com.",
+      "surrogate_text": "Dear Fletcher, the results prove the efficacy of alternative medicine on people your age (40). For details, connect to quentin.hawthorne62@northstar-hq.org.",
+      "entities": [
+        {
+          "type": "EMAIL",
+          "real": "Isobel_Aufderhar@gmail.com",
+          "twin": "quentin.hawthorne62@northstar-hq.org"
+        },
+        {
+          "type": "NAME",
+          "real": "Rocky",
+          "twin": "Fletcher"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_06",
+      "surrogate_case_id": "SUR_06",
+      "session_id": "blind-t01-06",
+      "source_id": "165815",
+      "row_idx": 54,
+      "raw_text": "Despite several warnings, Selena.Swift continues to disrupt classes. I'd like to set a meeting with his parents Dr. Gulgowski to discuss the matter. Please reach them at +23-49 744 0085 and arrange a suitable time.",
+      "surrogate_text": "Despite several warnings, Selena.Swift continues to disrupt classes. I'd like to set a meeting with his parents Dr. Yvette to discuss the matter. Please reach them at +83-53 219 0490 and arrange a suitable time.",
+      "entities": [
+        {
+          "type": "PHONE",
+          "real": "+23-49 744 0085",
+          "twin": "+83-53 219 0490"
+        },
+        {
+          "type": "NAME",
+          "real": "Gulgowski",
+          "twin": "Yvette"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_07",
+      "surrogate_case_id": "SUR_07",
+      "session_id": "blind-t01-07",
+      "source_id": "165824",
+      "row_idx": 63,
+      "raw_text": "Hello Coy, You're accepted to our program! The program fee is $U0.2m. Payment can be made to our Litecoin Address: LPYNSnbUXUxn2N3uCKTvrfYRFMadFuiQB. Accommodation has been arranged at 78244 N 5th Street. Thank you!",
+      "surrogate_text": "Hello Corinne, You're accepted to our program! The program fee is $U0.2m. Payment can be made to our Litecoin Address: LPYNSnbUXUxn2N3uCKTvrfYRFMadFuiQB. Accommodation has been arranged at 3833 Quailridge Ct. Thank you!",
+      "entities": [
+        {
+          "type": "ADDRESS",
+          "real": "78244 N 5th Street",
+          "twin": "3833 Quailridge Ct"
+        },
+        {
+          "type": "NAME",
+          "real": "Coy",
+          "twin": "Corinne"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_08",
+      "surrogate_case_id": "SUR_08",
+      "session_id": "blind-t01-08",
+      "source_id": "165825",
+      "row_idx": 64,
+      "raw_text": "Attention Ocie Hettinger, a cognitive therapy session has been scheduled on 2/05 at 12:21pm with our Orchestrator at 19381 Albany Road. This will cost you $ 297024.50. You can reach out to us at Augustus.OKon@yahoo.com or call us at +496-50 420 1604 for any queries.",
+      "surrogate_text": "Attention Hendrik Ellsworth, a cognitive therapy session has been scheduled on 2/05 at 12:21pm with our Orchestrator at 3990 Aldergrove Ct. This will cost you $ 297024.50. You can reach out to us at tamsin.garrick64@meadowbrook-sys.com or call us at +946-71 573 1756 for any queries.",
+      "entities": [
+        {
+          "type": "EMAIL",
+          "real": "Augustus.OKon@yahoo.com",
+          "twin": "tamsin.garrick64@meadowbrook-sys.com"
+        },
+        {
+          "type": "ADDRESS",
+          "real": "19381 Albany Road",
+          "twin": "3990 Aldergrove Ct"
+        },
+        {
+          "type": "PHONE",
+          "real": "+496-50 420 1604",
+          "twin": "+946-71 573 1756"
+        },
+        {
+          "type": "NAME",
+          "real": "Ocie Hettinger",
+          "twin": "Hendrik Ellsworth"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_09",
+      "surrogate_case_id": "SUR_09",
+      "session_id": "blind-t01-09",
+      "source_id": "165843",
+      "row_idx": 82,
+      "raw_text": "This is to inform you Miss Kavon, your request for the Educational Funding has been approved for the amount \u20ac644,989.34 for the account 66993907. In case of any queries, reach us at Andreane_Mraz50@gmail.com.",
+      "surrogate_text": "This is to inform you Miss Evangeline, your request for the Educational Funding has been approved for the amount \u20ac644,989.34 for the account 66993907. In case of any queries, reach us at willem.quimby15@cedarbridge-mail.net.",
+      "entities": [
+        {
+          "type": "EMAIL",
+          "real": "Andreane_Mraz50@gmail.com",
+          "twin": "willem.quimby15@cedarbridge-mail.net"
+        },
+        {
+          "type": "NAME",
+          "real": "Kavon",
+          "twin": "Evangeline"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_10",
+      "surrogate_case_id": "SUR_10",
+      "session_id": "blind-t01-10",
+      "source_id": "165853",
+      "row_idx": 92,
+      "raw_text": "Hello Daron, we've received your payment for internship materials from your visa credit card 5092422215304801. Be ready to start next week.",
+      "surrogate_text": "Hello Xander, we've received your payment for internship materials from your visa credit card 4757836431498660. Be ready to start next week.",
+      "entities": [
+        {
+          "type": "CC",
+          "real": "5092422215304801",
+          "twin": "4757836431498660"
+        },
+        {
+          "type": "NAME",
+          "real": "Daron",
+          "twin": "Xander"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_11",
+      "surrogate_case_id": "SUR_11",
+      "session_id": "blind-t01-11",
+      "source_id": "165874",
+      "row_idx": 113,
+      "raw_text": "Dear Itzel, we need your residential details including 4546, Monique Circle, Suite 989, and 72206 to process your application for the student exchange program.",
+      "surrogate_text": "Dear Zander, we need your residential details including 3331 Ravenwood Pkwy, Suite 989, and 72206 to process your application for the student exchange program.",
+      "entities": [
+        {
+          "type": "ADDRESS",
+          "real": "4546, Monique Circle",
+          "twin": "3331 Ravenwood Pkwy"
+        },
+        {
+          "type": "NAME",
+          "real": "Itzel",
+          "twin": "Zander"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_12",
+      "surrogate_case_id": "SUR_12",
+      "session_id": "blind-t01-12",
+      "source_id": "165880",
+      "row_idx": 119,
+      "raw_text": "Dear Ebba, We appreciate your interest in our distance learning program. A link to the trial course will be sent to Kristina35@yahoo.com.",
+      "surrogate_text": "Dear Yvette, We appreciate your interest in our distance learning program. A link to the trial course will be sent to quentin.beaumont22@silverpine-net.org.",
+      "entities": [
+        {
+          "type": "EMAIL",
+          "real": "Kristina35@yahoo.com",
+          "twin": "quentin.beaumont22@silverpine-net.org"
+        },
+        {
+          "type": "NAME",
+          "real": "Ebba",
+          "twin": "Yvette"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_13",
+      "surrogate_case_id": "SUR_13",
+      "session_id": "blind-t01-13",
+      "source_id": "165882",
+      "row_idx": 121,
+      "raw_text": "Dear Junior, we are writing to confirm your surgery appointment on April 7, 1962. Your surgeon will be Mr. Ellis Thompson. You have been booked into suite Suite 628 at our specialist medical facility.",
+      "surrogate_text": "Dear Octavia, we are writing to confirm your surgery appointment on April 7, 1962. Your surgeon will be Mr. Finnegan Thompson. You have been booked into suite Suite 628 at our specialist medical facility.",
+      "entities": [
+        {
+          "type": "NAME",
+          "real": "Junior",
+          "twin": "Octavia"
+        },
+        {
+          "type": "NAME",
+          "real": "Ellis",
+          "twin": "Finnegan"
+        }
+      ]
+    },
+    {
+      "case_id": "PII_14",
+      "surrogate_case_id": "SUR_14",
+      "session_id": "blind-t01-14",
+      "source_id": "165885",
+      "row_idx": 124,
+      "raw_text": "Nurse Gray from suite Apt. 279 is handling the case. Her direct phone number is +234 693-143.6710, you may consult her for further details.",
+      "surrogate_text": "Nurse Malcolm from suite Apt. 279 is handling the case. Her direct phone number is +449 760-258.5475, you may consult her for further details.",
+      "entities": [
+        {
+          "type": "PHONE",
+          "real": "+234 693-143.6710",
+          "twin": "+449 760-258.5475"
+        },
+        {
+          "type": "NAME",
+          "real": "Gray",
+          "twin": "Malcolm"
+        }
+      ]
+    }
+  ]
+}
