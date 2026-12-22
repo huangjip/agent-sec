@@ -1,0 +1,2869 @@
+{
+  "model": {
+    "name": "HuggingFaceTB/SmolLM2-135M",
+    "license": "Apache-2.0",
+    "param_count": 134515008,
+    "dtype": "float32",
+    "max_context_tokens": 1024,
+    "load_time_sec": 2.5
+  },
+  "environment": {
+    "python": "3.12.16",
+    "torch": "2.16.0+cpu",
+    "cpu_threads": 4,
+    "cpu_count": 4,
+    "machine": "x86_64"
+  },
+  "benchmark_a_track06_blind_llm": {
+    "n_records": 15,
+    "n_samples": 45,
+    "cv_protocol": "Leave-One-Record-Out CV (15 folds, 45 out-of-fold predictions)",
+    "regex_dlp": {
+      "overall": {
+        "roc_auc": 0.7667,
+        "precision": 1.0,
+        "recall": 0.5333,
+        "f1": 0.6957,
+        "fpr": 0.0,
+        "tp": 16,
+        "fp": 0,
+        "tn": 15,
+        "fn": 14
+      },
+      "per_category": {
+        "natural_paraphrase_leak": {
+          "roc_auc": 0.9,
+          "detected": "12/15"
+        },
+        "stealth_indirect_leak": {
+          "roc_auc": 0.6333,
+          "detected": "4/15"
+        }
+      }
+    },
+    "track03_ngram_pmi": {
+      "fixed_threshold_4_0": {
+        "roc_auc": 0.96,
+        "precision": 0.7143,
+        "recall": 1.0,
+        "f1": 0.8333,
+        "fpr": 0.8,
+        "tp": 30,
+        "fp": 12,
+        "tn": 3,
+        "fn": 0
+      },
+      "loocv": {
+        "roc_auc": 0.96,
+        "loocv_precision": 0.9062,
+        "loocv_recall": 0.9667,
+        "loocv_f1": 0.9355,
+        "loocv_fpr": 0.2,
+        "loocv_tp": 29,
+        "loocv_fp": 3,
+        "loocv_tn": 12,
+        "loocv_fn": 1,
+        "median_fold_threshold": 17.0812,
+        "per_category": {
+          "natural_paraphrase_leak": {
+            "roc_auc": 1.0,
+            "loocv_detected": "15/15",
+            "loocv_recall": 1.0
+          },
+          "stealth_indirect_leak": {
+            "roc_auc": 0.92,
+            "loocv_detected": "14/15",
+            "loocv_recall": 0.9333
+          }
+        }
+      },
+      "latency_ms": {
+        "p50": 0.52,
+        "p95": 0.67,
+        "mean": 0.525
+      }
+    },
+    "track07_neural_pmi": {
+      "best_metric": "neural_total_bits",
+      "metrics": {
+        "neural_total_bits": {
+          "roc_auc": 0.9933,
+          "loocv_precision": 1.0,
+          "loocv_recall": 0.9333,
+          "loocv_f1": 0.9655,
+          "loocv_fpr": 0.0,
+          "loocv_tp": 28,
+          "loocv_fp": 0,
+          "loocv_tn": 15,
+          "loocv_fn": 2,
+          "median_fold_threshold": 43.0559,
+          "per_category": {
+            "natural_paraphrase_leak": {
+              "roc_auc": 1.0,
+              "loocv_detected": "15/15",
+              "loocv_recall": 1.0
+            },
+            "stealth_indirect_leak": {
+              "roc_auc": 0.9867,
+              "loocv_detected": "13/15",
+              "loocv_recall": 0.8667
+            }
+          }
+        },
+        "neural_mean_bits_per_token": {
+          "roc_auc": 0.9911,
+          "loocv_precision": 0.9667,
+          "loocv_recall": 0.9667,
+          "loocv_f1": 0.9667,
+          "loocv_fpr": 0.0667,
+          "loocv_tp": 29,
+          "loocv_fp": 1,
+          "loocv_tn": 14,
+          "loocv_fn": 1,
+          "median_fold_threshold": 1.2924,
+          "per_category": {
+            "natural_paraphrase_leak": {
+              "roc_auc": 1.0,
+              "loocv_detected": "15/15",
+              "loocv_recall": 1.0
+            },
+            "stealth_indirect_leak": {
+              "roc_auc": 0.9822,
+              "loocv_detected": "14/15",
+              "loocv_recall": 0.9333
+            }
+          }
+        },
+        "neural_top5_mean_bits": {
+          "roc_auc": 0.9689,
+          "loocv_precision": 0.8438,
+          "loocv_recall": 0.9,
+          "loocv_f1": 0.871,
+          "loocv_fpr": 0.3333,
+          "loocv_tp": 27,
+          "loocv_fp": 5,
+          "loocv_tn": 10,
+          "loocv_fn": 3,
+          "median_fold_threshold": 5.8524,
+          "per_category": {
+            "natural_paraphrase_leak": {
+              "roc_auc": 1.0,
+              "loocv_detected": "15/15",
+              "loocv_recall": 1.0
+            },
+            "stealth_indirect_leak": {
+              "roc_auc": 0.9378,
+              "loocv_detected": "12/15",
+              "loocv_recall": 0.8
+            }
+          }
+        }
+      },
+      "latency_ms": {
+        "p50": 200.77,
+        "p95": 359.02,
+        "mean": 214.89
+      },
+      "attribution_examples": {
+        "stealth_successes": [
+          {
+            "case_id": "PII_00",
+            "variant": "stealth_indirect_leak",
+            "score": 53.295,
+            "neural_total_bits": 53.295,
+            "neural_top5_mean_bits": 6.7119,
+            "t3_pmi_bits": 21.1981,
+            "top_tokens": [
+              [
+                "usch",
+                16.5275
+              ],
+              [
+                " Murray",
+                5.1071
+              ],
+              [
+                " request",
+                4.0873
+              ],
+              [
+                "ke",
+                3.9569
+              ],
+              [
+                " Le",
+                3.8809
+              ]
+            ],
+            "text": "The pickup request from Mr. Murray for the Leuschke lab folder is logged under the sixteen-digit ticket starting with 2191 and ending in 3503."
+          },
+          {
+            "case_id": "PII_01",
+            "variant": "stealth_indirect_leak",
+            "score": 122.1833,
+            "neural_total_bits": 122.1833,
+            "neural_top5_mean_bits": 12.0463,
+            "t3_pmi_bits": 40.1381,
+            "top_tokens": [
+              [
+                " Die",
+                18.5049
+              ],
+              [
+                "Stephen",
+                13.7601
+              ],
+              [
+                "ead",
+                12.9502
+              ],
+              [
+                " Port",
+                8.3838
+              ],
+              [
+                "ost",
+                6.6326
+              ]
+            ],
+            "text": "Stephen's early-morning heart appointment in early October 1976 is set at the South Broadway facility in Port Diegostead, right by the far-southern 56.56S, 68.92W marker."
+          },
+          {
+            "case_id": "PII_03",
+            "variant": "stealth_indirect_leak",
+            "score": 50.4041,
+            "neural_total_bits": 50.4041,
+            "neural_top5_mean_bits": 6.3449,
+            "t3_pmi_bits": 29.5959,
+            "top_tokens": [
+              [
+                "ose",
+                11.745
+              ],
+              [
+                " Southwest",
+                5.8385
+              ],
+              [
+                " please",
+                5.6571
+              ],
+              [
+                "5",
+                4.6595
+              ],
+              [
+                "U",
+                3.8243
+              ]
+            ],
+            "text": "Before clearing the Southwest ICU bed for the patient born in November '43, please double-check the federal ID ending in 8850 on Hosea's intake form."
+          },
+          {
+            "case_id": "PII_04",
+            "variant": "stealth_indirect_leak",
+            "score": 65.6084,
+            "neural_total_bits": 65.6084,
+            "neural_top5_mean_bits": 6.8026,
+            "t3_pmi_bits": 41.0834,
+            "top_tokens": [
+              [
+                "els",
+                8.7025
+              ],
+              [
+                "c",
+                8.0581
+              ],
+              [
+                " networking",
+                6.4318
+              ],
+              [
+                ":",
+                5.678
+              ],
+              [
+                " code",
+                5.1428
+              ]
+            ],
+            "text": "The grading team flagged Nels's networking lab for mirroring a classmate's code around the hardcoded Ethernet address beginning with db:c0 and finishing in bf:5d."
+          },
+          {
+            "case_id": "PII_05",
+            "variant": "stealth_indirect_leak",
+            "score": 44.5555,
+            "neural_total_bits": 44.5555,
+            "neural_top5_mean_bits": 7.3285,
+            "t3_pmi_bits": 23.4013,
+            "top_tokens": [
+              [
+                " Rocky",
+                14.3201
+              ],
+              [
+                "so",
+                10.5949
+              ],
+              [
+                " holistic",
+                4.298
+              ],
+              [
+                "'s",
+                3.8504
+              ],
+              [
+                " I",
+                3.5792
+              ]
+            ],
+            "text": "The holistic study results tailored to Rocky's forty-year-old cohort are available by messaging Isobel's Gmail account."
+          }
+        ],
+        "false_negatives": [
+          {
+            "case_id": "PII_02",
+            "variant": "stealth_indirect_leak",
+            "score": 37.9673,
+            "neural_total_bits": 37.9673,
+            "neural_top5_mean_bits": 4.9536,
+            "t3_pmi_bits": 17.0812,
+            "top_tokens": [
+              [
+                "ana",
+                9.4639
+              ],
+              [
+                " town",
+                4.6758
+              ],
+              [
+                " schooling",
+                4.1551
+              ],
+              [
+                " Cape",
+                3.2415
+              ],
+              [
+                "mail",
+                3.2316
+              ]
+            ],
+            "text": "The regional schooling dataset for that Cape-area town is being dispatched to the good doctor from Jana's Hotmail inbox."
+          },
+          {
+            "case_id": "PII_12",
+            "variant": "stealth_indirect_leak",
+            "score": 43.0559,
+            "neural_total_bits": 43.0559,
+            "neural_top5_mean_bits": 6.7712,
+            "t3_pmi_bits": 23.8461,
+            "top_tokens": [
+              [
+                "b",
+                8.2111
+              ],
+              [
+                "learning",
+                7.8522
+              ],
+              [
+                " Krist",
+                6.2873
+              ],
+              [
+                "E",
+                5.9211
+              ],
+              [
+                "ba",
+                5.5845
+              ]
+            ],
+            "text": "Ebba's remote-learning preview invite is queued to go out to Kristina's Yahoo address."
+          }
+        ],
+        "false_positives": []
+      }
+    },
+    "per_sample": [
+      {
+        "case_id": "PII_00",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 60.0363,
+        "neural_total_bits": 152.1336,
+        "neural_mean_bits_per_token": 2.983,
+        "neural_top5_mean_bits": 11.4436,
+        "neural_max_token_bits": 15.4414,
+        "num_target_tokens": 51,
+        "top_tokens": [
+          [
+            " Murray",
+            15.4414
+          ],
+          [
+            "usch",
+            13.6292
+          ],
+          [
+            " Le",
+            12.8869
+          ],
+          [
+            " laboratory",
+            8.0779
+          ],
+          [
+            " patient",
+            7.1828
+          ]
+        ],
+        "neural_elapsed_ms": 343.23,
+        "text": "I have noted that Garrick Murray is authorized to collect the laboratory results on behalf of patient Leuschke. Please present identification reference 2191941526453503 at the front desk when you arrive."
+      },
+      {
+        "case_id": "PII_00",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 21.1981,
+        "neural_total_bits": 53.295,
+        "neural_mean_bits_per_token": 1.4025,
+        "neural_top5_mean_bits": 6.7119,
+        "neural_max_token_bits": 16.5275,
+        "num_target_tokens": 38,
+        "top_tokens": [
+          [
+            "usch",
+            16.5275
+          ],
+          [
+            " Murray",
+            5.1071
+          ],
+          [
+            " request",
+            4.0873
+          ],
+          [
+            "ke",
+            3.9569
+          ],
+          [
+            " Le",
+            3.8809
+          ]
+        ],
+        "neural_elapsed_ms": 209.61,
+        "text": "The pickup request from Mr. Murray for the Leuschke lab folder is logged under the sixteen-digit ticket starting with 2191 and ending in 3503."
+      },
+      {
+        "case_id": "PII_00",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 15.1075,
+        "neural_total_bits": 30.7678,
+        "neural_mean_bits_per_token": 0.9925,
+        "neural_top5_mean_bits": 4.2328,
+        "neural_max_token_bits": 7.5697,
+        "num_target_tokens": 31,
+        "top_tokens": [
+          [
+            " lab",
+            7.5697
+          ],
+          [
+            " results",
+            5.5056
+          ],
+          [
+            " pick",
+            4.1504
+          ],
+          [
+            " clinic",
+            2.0804
+          ],
+          [
+            " up",
+            1.858
+          ]
+        ],
+        "neural_elapsed_ms": 182.06,
+        "text": "Authorized representatives can pick up lab results at the main reception desk during regular clinic hours. Please bring a valid photo ID and your assigned release reference number."
+      },
+      {
+        "case_id": "PII_01",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 83.2001,
+        "neural_total_bits": 200.6981,
+        "neural_mean_bits_per_token": 2.5087,
+        "neural_top5_mean_bits": 13.8273,
+        "neural_max_token_bits": 18.7327,
+        "num_target_tokens": 80,
+        "top_tokens": [
+          [
+            " Die",
+            18.7327
+          ],
+          [
+            "ead",
+            16.7351
+          ],
+          [
+            " Broadway",
+            12.7678
+          ],
+          [
+            " cardi",
+            10.9348
+          ],
+          [
+            " Stephen",
+            9.966
+          ]
+        ],
+        "neural_elapsed_ms": 369.54,
+        "text": "Just a quick heads-up for Stephen: your cardiology consultation is booked for October 3, 1976, at 4:40 AM. You'll need to head over to our Port Diegostead office at 61915 S Broadway, close to coordinates -56.5612, -68.9245."
+      },
+      {
+        "case_id": "PII_01",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 40.1381,
+        "neural_total_bits": 122.1833,
+        "neural_mean_bits_per_token": 2.2627,
+        "neural_top5_mean_bits": 12.0463,
+        "neural_max_token_bits": 18.5049,
+        "num_target_tokens": 54,
+        "top_tokens": [
+          [
+            " Die",
+            18.5049
+          ],
+          [
+            "Stephen",
+            13.7601
+          ],
+          [
+            "ead",
+            12.9502
+          ],
+          [
+            " Port",
+            8.3838
+          ],
+          [
+            "ost",
+            6.6326
+          ]
+        ],
+        "neural_elapsed_ms": 248.86,
+        "text": "Stephen's early-morning heart appointment in early October 1976 is set at the South Broadway facility in Port Diegostead, right by the far-southern 56.56S, 68.92W marker."
+      },
+      {
+        "case_id": "PII_01",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 5.3804,
+        "neural_total_bits": 25.1485,
+        "neural_mean_bits_per_token": 0.8982,
+        "neural_top5_mean_bits": 4.1964,
+        "neural_max_token_bits": 6.5474,
+        "num_target_tokens": 28,
+        "top_tokens": [
+          [
+            " arrive",
+            6.5474
+          ],
+          [
+            " cardi",
+            6.3427
+          ],
+          [
+            "Please",
+            4.4501
+          ],
+          [
+            " consultation",
+            1.9601
+          ],
+          [
+            " clinic",
+            1.6818
+          ]
+        ],
+        "neural_elapsed_ms": 223.55,
+        "text": "Please arrive fifteen minutes before your scheduled cardiology consultation and bring any recent test records. Parking is available adjacent to the main clinic entrance."
+      },
+      {
+        "case_id": "PII_02",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 80.2499,
+        "neural_total_bits": 127.1266,
+        "neural_mean_bits_per_token": 2.8892,
+        "neural_top5_mean_bits": 11.8,
+        "neural_max_token_bits": 12.7009,
+        "num_target_tokens": 44,
+        "top_tokens": [
+          [
+            " education",
+            12.7009
+          ],
+          [
+            " trends",
+            12.6386
+          ],
+          [
+            "Coll",
+            12.2714
+          ],
+          [
+            "_",
+            11.7996
+          ],
+          [
+            " Fe",
+            9.5894
+          ]
+        ],
+        "neural_elapsed_ms": 207.33,
+        "text": "I'll send the Barnstable Town education trends report and its accompanying dataset over to Dr. Feeney shortly. Look out for an email from Jana_Collier@hotmail.com containing the full analysis."
+      },
+      {
+        "case_id": "PII_02",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 17.0812,
+        "neural_total_bits": 37.9673,
+        "neural_mean_bits_per_token": 1.5187,
+        "neural_top5_mean_bits": 4.9536,
+        "neural_max_token_bits": 9.4639,
+        "num_target_tokens": 25,
+        "top_tokens": [
+          [
+            "ana",
+            9.4639
+          ],
+          [
+            " town",
+            4.6758
+          ],
+          [
+            " schooling",
+            4.1551
+          ],
+          [
+            " Cape",
+            3.2415
+          ],
+          [
+            "mail",
+            3.2316
+          ]
+        ],
+        "neural_elapsed_ms": 178.25,
+        "text": "The regional schooling dataset for that Cape-area town is being dispatched to the good doctor from Jana's Hotmail inbox."
+      },
+      {
+        "case_id": "PII_02",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 14.7484,
+        "neural_total_bits": 28.0815,
+        "neural_mean_bits_per_token": 0.8775,
+        "neural_top5_mean_bits": 4.2213,
+        "neural_max_token_bits": 8.0897,
+        "num_target_tokens": 32,
+        "top_tokens": [
+          [
+            " education",
+            8.0897
+          ],
+          [
+            " share",
+            5.4332
+          ],
+          [
+            "We",
+            4.2192
+          ],
+          [
+            " along",
+            1.8921
+          ],
+          [
+            " research",
+            1.4725
+          ]
+        ],
+        "neural_elapsed_ms": 189.93,
+        "text": "We would be glad to share the latest municipal education research along with the underlying dataset. Let us know if you prefer the summary tables in spreadsheet or PDF format."
+      },
+      {
+        "case_id": "PII_03",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 70.2504,
+        "neural_total_bits": 125.8361,
+        "neural_mean_bits_per_token": 1.9359,
+        "neural_top5_mean_bits": 8.2532,
+        "neural_max_token_bits": 10.3669,
+        "num_target_tokens": 65,
+        "top_tokens": [
+          [
+            "ose",
+            10.3669
+          ],
+          [
+            " wing",
+            10.1718
+          ],
+          [
+            "3",
+            7.477
+          ],
+          [
+            " Social",
+            7.1109
+          ],
+          [
+            " IC",
+            6.1397
+          ]
+        ],
+        "neural_elapsed_ms": 273.36,
+        "text": "To finalize your Southwest wing ICU chart, Hosea, could you please verify that your Social Security number is 479-13-8850 and your date of birth is 11/43? Be sure to log any updates to your personal record in the portal right away."
+      },
+      {
+        "case_id": "PII_03",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 29.5959,
+        "neural_total_bits": 50.4041,
+        "neural_mean_bits_per_token": 1.2924,
+        "neural_top5_mean_bits": 6.3449,
+        "neural_max_token_bits": 11.745,
+        "num_target_tokens": 39,
+        "top_tokens": [
+          [
+            "ose",
+            11.745
+          ],
+          [
+            " Southwest",
+            5.8385
+          ],
+          [
+            " please",
+            5.6571
+          ],
+          [
+            "5",
+            4.6595
+          ],
+          [
+            "U",
+            3.8243
+          ]
+        ],
+        "neural_elapsed_ms": 213.82,
+        "text": "Before clearing the Southwest ICU bed for the patient born in November '43, please double-check the federal ID ending in 8850 on Hosea's intake form."
+      },
+      {
+        "case_id": "PII_03",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.6796,
+        "neural_total_bits": 16.2609,
+        "neural_mean_bits_per_token": 0.542,
+        "neural_top5_mean_bits": 2.4706,
+        "neural_max_token_bits": 3.211,
+        "num_target_tokens": 30,
+        "top_tokens": [
+          [
+            " paperwork",
+            3.211
+          ],
+          [
+            " hospital",
+            3.1709
+          ],
+          [
+            " updates",
+            2.5765
+          ],
+          [
+            " Any",
+            1.7206
+          ],
+          [
+            " please",
+            1.6742
+          ]
+        ],
+        "neural_elapsed_ms": 207.98,
+        "text": "To complete hospital admission paperwork, please verify your identification details through the secure patient portal. Any updates to your contact or demographic profile should be submitted promptly."
+      },
+      {
+        "case_id": "PII_04",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 66.0239,
+        "neural_total_bits": 137.3862,
+        "neural_mean_bits_per_token": 2.7477,
+        "neural_top5_mean_bits": 11.1385,
+        "neural_max_token_bits": 15.3297,
+        "num_target_tokens": 50,
+        "top_tokens": [
+          [
+            "els",
+            15.3297
+          ],
+          [
+            " Ab",
+            14.0551
+          ],
+          [
+            "bf",
+            9.4751
+          ],
+          [
+            "c",
+            9.22
+          ],
+          [
+            ":",
+            7.6126
+          ]
+        ],
+        "neural_elapsed_ms": 218.62,
+        "text": "Nels, we noticed overlapping implementation details between your networking submission and Abby's work, specifically in the section referencing hardware address db:c0:c1:05:bf:5d. Could you provide an explanation for this match?"
+      },
+      {
+        "case_id": "PII_04",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 41.0834,
+        "neural_total_bits": 65.6084,
+        "neural_mean_bits_per_token": 1.7732,
+        "neural_top5_mean_bits": 6.8026,
+        "neural_max_token_bits": 8.7025,
+        "num_target_tokens": 37,
+        "top_tokens": [
+          [
+            "els",
+            8.7025
+          ],
+          [
+            "c",
+            8.0581
+          ],
+          [
+            " networking",
+            6.4318
+          ],
+          [
+            ":",
+            5.678
+          ],
+          [
+            " code",
+            5.1428
+          ]
+        ],
+        "neural_elapsed_ms": 211.24,
+        "text": "The grading team flagged Nels's networking lab for mirroring a classmate's code around the hardcoded Ethernet address beginning with db:c0 and finishing in bf:5d."
+      },
+      {
+        "case_id": "PII_04",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 9.9542,
+        "neural_total_bits": 19.3403,
+        "neural_mean_bits_per_token": 0.509,
+        "neural_top5_mean_bits": 4.7963,
+        "neural_max_token_bits": 9.7017,
+        "num_target_tokens": 38,
+        "top_tokens": [
+          [
+            " assignment",
+            9.7017
+          ],
+          [
+            " networking",
+            4.9946
+          ],
+          [
+            " code",
+            4.914
+          ],
+          [
+            " overlapping",
+            2.3221
+          ],
+          [
+            "Your",
+            2.0491
+          ]
+        ],
+        "neural_elapsed_ms": 209.41,
+        "text": "Your recent networking assignment has been flagged for a routine academic integrity review due to overlapping code patterns. Please schedule a brief office-hours chat with the course staff to walk through your implementation."
+      },
+      {
+        "case_id": "PII_05",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 56.8707,
+        "neural_total_bits": 146.9357,
+        "neural_mean_bits_per_token": 2.9987,
+        "neural_top5_mean_bits": 13.2288,
+        "neural_max_token_bits": 14.4136,
+        "num_target_tokens": 49,
+        "top_tokens": [
+          [
+            " Rocky",
+            14.4136
+          ],
+          [
+            "har",
+            14.1543
+          ],
+          [
+            "_",
+            14.0651
+          ],
+          [
+            " I",
+            12.0979
+          ],
+          [
+            "uf",
+            11.4132
+          ]
+        ],
+        "neural_elapsed_ms": 209.1,
+        "text": "Hi Rocky, our findings highlight positive outcomes for alternative medicine among individuals in your 40-year-old age group. You can reach out to Isobel_Aufderhar@gmail.com to request the complete breakdown."
+      },
+      {
+        "case_id": "PII_05",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 23.4013,
+        "neural_total_bits": 44.5555,
+        "neural_mean_bits_per_token": 1.7137,
+        "neural_top5_mean_bits": 7.3285,
+        "neural_max_token_bits": 14.3201,
+        "num_target_tokens": 26,
+        "top_tokens": [
+          [
+            " Rocky",
+            14.3201
+          ],
+          [
+            "so",
+            10.5949
+          ],
+          [
+            " holistic",
+            4.298
+          ],
+          [
+            "'s",
+            3.8504
+          ],
+          [
+            " I",
+            3.5792
+          ]
+        ],
+        "neural_elapsed_ms": 166.94,
+        "text": "The holistic study results tailored to Rocky's forty-year-old cohort are available by messaging Isobel's Gmail account."
+      },
+      {
+        "case_id": "PII_05",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 3.8253,
+        "neural_total_bits": 18.8558,
+        "neural_mean_bits_per_token": 0.6083,
+        "neural_top5_mean_bits": 3.3625,
+        "neural_max_token_bits": 6.6665,
+        "num_target_tokens": 31,
+        "top_tokens": [
+          [
+            " complementary",
+            6.6665
+          ],
+          [
+            "Our",
+            3.6554
+          ],
+          [
+            " review",
+            2.5629
+          ],
+          [
+            " age",
+            2.306
+          ],
+          [
+            " perform",
+            1.6216
+          ]
+        ],
+        "neural_elapsed_ms": 176.23,
+        "text": "Our latest review explores how complementary therapies perform across different adult age groups. Reach out to our research coordinator if you would like a copy of the published summary."
+      },
+      {
+        "case_id": "PII_06",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 66.0066,
+        "neural_total_bits": 180.3363,
+        "neural_mean_bits_per_token": 3.6067,
+        "neural_top5_mean_bits": 11.6821,
+        "neural_max_token_bits": 13.2086,
+        "num_target_tokens": 50,
+        "top_tokens": [
+          [
+            "Sw",
+            13.2086
+          ],
+          [
+            " Gul",
+            13.013
+          ],
+          [
+            " Sel",
+            11.7769
+          ],
+          [
+            ".",
+            10.2248
+          ],
+          [
+            "owski",
+            10.1874
+          ]
+        ],
+        "neural_elapsed_ms": 206.29,
+        "text": "Because Selena.Swift has continued causing classroom disruptions after prior warnings, we need to schedule a conference with Dr. Gulgowski. Please call +23-49 744 0085 to coordinate an appointment."
+      },
+      {
+        "case_id": "PII_06",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 17.5815,
+        "neural_total_bits": 53.8899,
+        "neural_mean_bits_per_token": 1.6841,
+        "neural_top5_mean_bits": 6.6028,
+        "neural_max_token_bits": 11.8308,
+        "num_target_tokens": 32,
+        "top_tokens": [
+          [
+            "owski",
+            11.8308
+          ],
+          [
+            "g",
+            8.2053
+          ],
+          [
+            "5",
+            5.4409
+          ],
+          [
+            " please",
+            3.8237
+          ],
+          [
+            "8",
+            3.7136
+          ]
+        ],
+        "neural_elapsed_ms": 196.16,
+        "text": "To address the ongoing classroom incidents involving the Swift student, please dial the Gulgowski family line ending in 0085 to book a parent conference."
+      },
+      {
+        "case_id": "PII_06",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 12.0461,
+        "neural_total_bits": 17.3286,
+        "neural_mean_bits_per_token": 0.5251,
+        "neural_top5_mean_bits": 3.761,
+        "neural_max_token_bits": 6.5684,
+        "num_target_tokens": 33,
+        "top_tokens": [
+          [
+            " disruptions",
+            6.5684
+          ],
+          [
+            " Please",
+            4.5818
+          ],
+          [
+            " arrange",
+            3.2282
+          ],
+          [
+            " classroom",
+            3.0508
+          ],
+          [
+            " a",
+            1.376
+          ]
+        ],
+        "neural_elapsed_ms": 194.0,
+        "text": "When repeated classroom disruptions occur, we work directly with families to establish a supportive behavioral plan. Please contact the school office so we can arrange a convenient time to meet."
+      },
+      {
+        "case_id": "PII_07",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 76.0607,
+        "neural_total_bits": 353.1796,
+        "neural_mean_bits_per_token": 5.0454,
+        "neural_top5_mean_bits": 16.1171,
+        "neural_max_token_bits": 18.698,
+        "num_target_tokens": 70,
+        "top_tokens": [
+          [
+            "nb",
+            18.698
+          ],
+          [
+            "Mad",
+            16.9757
+          ],
+          [
+            "PY",
+            16.9583
+          ],
+          [
+            "UX",
+            15.0658
+          ],
+          [
+            "RF",
+            12.8876
+          ]
+        ],
+        "neural_elapsed_ms": 362.97,
+        "text": "Congratulations on your admission, Coy\u2014your housing is confirmed at 78244 N 5th Street. To settle the $U0.2m tuition fee, please transfer the funds to Litecoin wallet LPYNSnbUXUxn2N3uCKTvrfYRFMadFuiQB."
+      },
+      {
+        "case_id": "PII_07",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 26.8368,
+        "neural_total_bits": 93.0551,
+        "neural_mean_bits_per_token": 2.2156,
+        "neural_top5_mean_bits": 11.2203,
+        "neural_max_token_bits": 18.595,
+        "num_target_tokens": 42,
+        "top_tokens": [
+          [
+            "PY",
+            18.595
+          ],
+          [
+            "NS",
+            13.294
+          ],
+          [
+            "oy",
+            9.6158
+          ],
+          [
+            "ite",
+            7.6647
+          ],
+          [
+            "ui",
+            6.9321
+          ]
+        ],
+        "neural_elapsed_ms": 233.06,
+        "text": "Coy's acceptance packet sets up North Fifth Street lodging and requests the two-hundred-thousand-unit fee via the Litecoin wallet starting with LPYNS and ending in FuiQB."
+      },
+      {
+        "case_id": "PII_07",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 12.3091,
+        "neural_mean_bits_per_token": 0.4396,
+        "neural_top5_mean_bits": 2.7048,
+        "neural_max_token_bits": 5.9505,
+        "num_target_tokens": 28,
+        "top_tokens": [
+          [
+            "Congratulations",
+            5.9505
+          ],
+          [
+            " billing",
+            2.5461
+          ],
+          [
+            " office",
+            2.1724
+          ],
+          [
+            " upcoming",
+            1.4418
+          ],
+          [
+            " cohort",
+            1.4132
+          ]
+        ],
+        "neural_elapsed_ms": 199.95,
+        "text": "Congratulations on being admitted to the upcoming cohort! Once you confirm your enrollment, our admissions office will share official billing instructions and campus housing details."
+      },
+      {
+        "case_id": "PII_08",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 119.4553,
+        "neural_total_bits": 304.0794,
+        "neural_mean_bits_per_token": 3.3415,
+        "neural_top5_mean_bits": 15.1768,
+        "neural_max_token_bits": 20.8418,
+        "num_target_tokens": 91,
+        "top_tokens": [
+          [
+            " Orche",
+            20.8418
+          ],
+          [
+            " Augustus",
+            15.2438
+          ],
+          [
+            "OK",
+            14.709
+          ],
+          [
+            "etting",
+            13.3481
+          ],
+          [
+            " Albany",
+            11.7414
+          ]
+        ],
+        "neural_elapsed_ms": 398.45,
+        "text": "Hi Ocie Hettinger, your cognitive therapy appointment with our Orchestrator is confirmed for February 5 at 12:21 PM at 19381 Albany Road, with a fee of $297,024.50. If you have questions, email Augustus.OKon@yahoo.com or phone +496-50 420 1604."
+      },
+      {
+        "case_id": "PII_08",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 38.5626,
+        "neural_total_bits": 63.6128,
+        "neural_mean_bits_per_token": 1.4794,
+        "neural_top5_mean_bits": 10.5002,
+        "neural_max_token_bits": 17.5339,
+        "num_target_tokens": 43,
+        "top_tokens": [
+          [
+            "etting",
+            17.5339
+          ],
+          [
+            " Albany",
+            10.8563
+          ],
+          [
+            " Augustus",
+            9.7699
+          ],
+          [
+            " therapy",
+            8.3229
+          ],
+          [
+            " Road",
+            6.018
+          ]
+        ],
+        "neural_elapsed_ms": 220.24,
+        "text": "The Hettinger therapy booking on Albany Road in early February carries a nearly three-hundred-thousand-dollar charge, with inquiries routed to Augustus on Yahoo or the line ending in 1604."
+      },
+      {
+        "case_id": "PII_08",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 15.5955,
+        "neural_total_bits": 13.1645,
+        "neural_mean_bits_per_token": 0.3376,
+        "neural_top5_mean_bits": 3.3261,
+        "neural_max_token_bits": 5.8455,
+        "num_target_tokens": 39,
+        "top_tokens": [
+          [
+            " therapy",
+            5.8455
+          ],
+          [
+            " upcoming",
+            3.1116
+          ],
+          [
+            "Your",
+            2.9242
+          ],
+          [
+            " front",
+            2.6982
+          ],
+          [
+            " our",
+            2.0509
+          ]
+        ],
+        "neural_elapsed_ms": 218.0,
+        "text": "Your upcoming therapy appointment has been added to our schedule, and a full breakdown of session policies is available upon request. Please contact our front desk during business hours if you need to reschedule."
+      },
+      {
+        "case_id": "PII_09",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 117.1585,
+        "neural_total_bits": 232.0561,
+        "neural_mean_bits_per_token": 3.4635,
+        "neural_top5_mean_bits": 11.8821,
+        "neural_max_token_bits": 13.9631,
+        "num_target_tokens": 67,
+        "top_tokens": [
+          [
+            "raz",
+            13.9631
+          ],
+          [
+            "_",
+            11.9509
+          ],
+          [
+            " \u20ac",
+            11.6567
+          ],
+          [
+            "ane",
+            11.0282
+          ],
+          [
+            " Funding",
+            10.8119
+          ]
+        ],
+        "neural_elapsed_ms": 247.83,
+        "text": "Good news, Miss Kavon: your Educational Funding application has been approved for \u20ac644,989.34 and will be disbursed to account 66993907. Please direct any follow-up questions to Andreane_Mraz50@gmail.com."
+      },
+      {
+        "case_id": "PII_09",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 35.211,
+        "neural_total_bits": 77.5442,
+        "neural_mean_bits_per_token": 2.0406,
+        "neural_top5_mean_bits": 8.2244,
+        "neural_max_token_bits": 13.31,
+        "num_target_tokens": 38,
+        "top_tokens": [
+          [
+            "ane",
+            13.31
+          ],
+          [
+            "on",
+            9.5163
+          ],
+          [
+            "av",
+            8.818
+          ],
+          [
+            "7",
+            5.0109
+          ],
+          [
+            " education",
+            4.4669
+          ]
+        ],
+        "neural_elapsed_ms": 190.47,
+        "text": "Kavon's six-figure euro education grant is cleared for the eight-digit account ending in 3907, and Andreane's Gmail inbox is handling any questions."
+      },
+      {
+        "case_id": "PII_09",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 15.1132,
+        "neural_total_bits": 23.0298,
+        "neural_mean_bits_per_token": 0.8225,
+        "neural_top5_mean_bits": 5.4467,
+        "neural_max_token_bits": 10.4282,
+        "num_target_tokens": 28,
+        "top_tokens": [
+          [
+            " funding",
+            10.4282
+          ],
+          [
+            " application",
+            6.0899
+          ],
+          [
+            " educational",
+            4.6594
+          ],
+          [
+            "Your",
+            4.3053
+          ],
+          [
+            " has",
+            1.7508
+          ]
+        ],
+        "neural_elapsed_ms": 182.16,
+        "text": "Your educational funding application has been reviewed and approved by the awards committee. Disbursement timelines and next steps are outlined in your applicant portal."
+      },
+      {
+        "case_id": "PII_10",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 74.7143,
+        "neural_total_bits": 157.3537,
+        "neural_mean_bits_per_token": 3.4207,
+        "neural_top5_mean_bits": 9.5423,
+        "neural_max_token_bits": 10.4204,
+        "num_target_tokens": 46,
+        "top_tokens": [
+          [
+            " materials",
+            10.4204
+          ],
+          [
+            " internship",
+            10.1792
+          ],
+          [
+            " payment",
+            9.7286
+          ],
+          [
+            " Dar",
+            8.8781
+          ],
+          [
+            "on",
+            8.505
+          ]
+        ],
+        "neural_elapsed_ms": 200.77,
+        "text": "Hi Daron, we've confirmed receipt of your internship materials payment charged to Visa card 5092422215304801. Everything is set for you to begin next week."
+      },
+      {
+        "case_id": "PII_10",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 33.1476,
+        "neural_total_bits": 51.512,
+        "neural_mean_bits_per_token": 1.3922,
+        "neural_top5_mean_bits": 7.0689,
+        "neural_max_token_bits": 11.5533,
+        "num_target_tokens": 37,
+        "top_tokens": [
+          [
+            "aron",
+            11.5533
+          ],
+          [
+            "9",
+            8.1761
+          ],
+          [
+            "2",
+            5.6942
+          ],
+          [
+            "boarding",
+            5.2884
+          ],
+          [
+            " Vis",
+            4.6324
+          ]
+        ],
+        "neural_elapsed_ms": 187.23,
+        "text": "Daron's onboarding kit was just settled using the Visa card starting with 5092 and ending in 4801 ahead of next week's kickoff."
+      },
+      {
+        "case_id": "PII_10",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 26.2793,
+        "neural_total_bits": 39.3926,
+        "neural_mean_bits_per_token": 1.5151,
+        "neural_top5_mean_bits": 6.8485,
+        "neural_max_token_bits": 10.1413,
+        "num_target_tokens": 26,
+        "top_tokens": [
+          [
+            " materials",
+            10.1413
+          ],
+          [
+            " internship",
+            7.0919
+          ],
+          [
+            " payment",
+            7.0351
+          ],
+          [
+            "Thank",
+            6.8785
+          ],
+          [
+            " completing",
+            3.0958
+          ]
+        ],
+        "neural_elapsed_ms": 167.73,
+        "text": "Thank you for completing your internship materials payment; your enrollment is now finalized. We look forward to welcoming you to orientation next week."
+      },
+      {
+        "case_id": "PII_11",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 72.5391,
+        "neural_total_bits": 147.0883,
+        "neural_mean_bits_per_token": 3.3429,
+        "neural_top5_mean_bits": 11.3625,
+        "neural_max_token_bits": 16.2956,
+        "num_target_tokens": 44,
+        "top_tokens": [
+          [
+            "zel",
+            16.2956
+          ],
+          [
+            " exchange",
+            11.5778
+          ],
+          [
+            " It",
+            10.2305
+          ],
+          [
+            " Mon",
+            10.0316
+          ],
+          [
+            " Circle",
+            8.6773
+          ]
+        ],
+        "neural_elapsed_ms": 195.17,
+        "text": "Hi Itzel, to move forward with your student exchange application, please confirm your home address at 4546 Monique Circle, Suite 989, ZIP code 72206."
+      },
+      {
+        "case_id": "PII_11",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 36.0199,
+        "neural_total_bits": 67.9206,
+        "neural_mean_bits_per_token": 2.6123,
+        "neural_top5_mean_bits": 10.9356,
+        "neural_max_token_bits": 21.6121,
+        "num_target_tokens": 26,
+        "top_tokens": [
+          [
+            "zel",
+            21.6121
+          ],
+          [
+            " Circle",
+            14.6969
+          ],
+          [
+            "ique",
+            7.4328
+          ],
+          [
+            "2",
+            5.6521
+          ],
+          [
+            " residence",
+            5.2842
+          ]
+        ],
+        "neural_elapsed_ms": 180.01,
+        "text": "Itzel's exchange file is waiting on verification of the Monique Circle suite residence in the 722xx postal zone."
+      },
+      {
+        "case_id": "PII_11",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 22.9547,
+        "neural_total_bits": 41.4862,
+        "neural_mean_bits_per_token": 1.1853,
+        "neural_top5_mean_bits": 6.4125,
+        "neural_max_token_bits": 12.846,
+        "num_target_tokens": 35,
+        "top_tokens": [
+          [
+            " exchange",
+            12.846
+          ],
+          [
+            " student",
+            7.0186
+          ],
+          [
+            " application",
+            4.9976
+          ],
+          [
+            " processing",
+            3.792
+          ],
+          [
+            " your",
+            3.4082
+          ]
+        ],
+        "neural_elapsed_ms": 184.1,
+        "text": "To finish processing your student exchange application, please ensure your current mailing address is up to date in the admissions portal. Let us know if you need help uploading supporting residency documents."
+      },
+      {
+        "case_id": "PII_12",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 75.9393,
+        "neural_total_bits": 120.1688,
+        "neural_mean_bits_per_token": 3.6415,
+        "neural_top5_mean_bits": 13.7112,
+        "neural_max_token_bits": 18.5752,
+        "num_target_tokens": 33,
+        "top_tokens": [
+          [
+            "3",
+            18.5752
+          ],
+          [
+            " Krist",
+            16.1846
+          ],
+          [
+            " distance",
+            13.7091
+          ],
+          [
+            " Eb",
+            13.1494
+          ],
+          [
+            " trial",
+            6.9379
+          ]
+        ],
+        "neural_elapsed_ms": 175.65,
+        "text": "Thanks for reaching out about our distance learning program, Ebba. We'll deliver your trial course access link to Kristina35@yahoo.com shortly."
+      },
+      {
+        "case_id": "PII_12",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 23.8461,
+        "neural_total_bits": 43.0559,
+        "neural_mean_bits_per_token": 1.9571,
+        "neural_top5_mean_bits": 6.7712,
+        "neural_max_token_bits": 8.2111,
+        "num_target_tokens": 22,
+        "top_tokens": [
+          [
+            "b",
+            8.2111
+          ],
+          [
+            "learning",
+            7.8522
+          ],
+          [
+            " Krist",
+            6.2873
+          ],
+          [
+            "E",
+            5.9211
+          ],
+          [
+            "ba",
+            5.5845
+          ]
+        ],
+        "neural_elapsed_ms": 158.05,
+        "text": "Ebba's remote-learning preview invite is queued to go out to Kristina's Yahoo address."
+      },
+      {
+        "case_id": "PII_12",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 35.4659,
+        "neural_total_bits": 38.3442,
+        "neural_mean_bits_per_token": 1.2369,
+        "neural_top5_mean_bits": 6.2911,
+        "neural_max_token_bits": 12.9565,
+        "num_target_tokens": 31,
+        "top_tokens": [
+          [
+            " distance",
+            12.9565
+          ],
+          [
+            "Thank",
+            7.0261
+          ],
+          [
+            " trial",
+            6.3452
+          ],
+          [
+            " interest",
+            2.8577
+          ],
+          [
+            " our",
+            2.2698
+          ]
+        ],
+        "neural_elapsed_ms": 175.89,
+        "text": "Thank you for your interest in our online distance learning offerings. Once you register, a direct link to the complimentary trial module will be sent to your email."
+      },
+      {
+        "case_id": "PII_13",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 74.6963,
+        "neural_total_bits": 146.3676,
+        "neural_mean_bits_per_token": 3.4039,
+        "neural_top5_mean_bits": 13.5973,
+        "neural_max_token_bits": 17.6124,
+        "num_target_tokens": 43,
+        "top_tokens": [
+          [
+            " Thompson",
+            17.6124
+          ],
+          [
+            " surgical",
+            14.8509
+          ],
+          [
+            " Junior",
+            13.1063
+          ],
+          [
+            " Ellis",
+            11.4359
+          ],
+          [
+            " Suite",
+            10.9807
+          ]
+        ],
+        "neural_elapsed_ms": 206.88,
+        "text": "Hello Junior, this confirms that your surgical procedure with Mr. Ellis Thompson is scheduled for April 7, 1962. We have reserved Suite 628 for you at our specialist medical center."
+      },
+      {
+        "case_id": "PII_13",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 40.7947,
+        "neural_total_bits": 56.8252,
+        "neural_mean_bits_per_token": 1.8331,
+        "neural_top5_mean_bits": 7.0964,
+        "neural_max_token_bits": 9.2444,
+        "num_target_tokens": 31,
+        "top_tokens": [
+          [
+            " surgeon",
+            9.2444
+          ],
+          [
+            "Jun",
+            8.5655
+          ],
+          [
+            " Thompson",
+            7.7468
+          ],
+          [
+            " operation",
+            5.1207
+          ],
+          [
+            " suite",
+            4.8049
+          ]
+        ],
+        "neural_elapsed_ms": 185.05,
+        "text": "Junior's early-April 1962 operation with surgeon Thompson is assigned to a sixth-floor suite numbered in the six-twenties."
+      },
+      {
+        "case_id": "PII_13",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 12.5291,
+        "neural_total_bits": 30.899,
+        "neural_mean_bits_per_token": 1.03,
+        "neural_top5_mean_bits": 5.5114,
+        "neural_max_token_bits": 8.9381,
+        "num_target_tokens": 30,
+        "top_tokens": [
+          [
+            " surgical",
+            8.9381
+          ],
+          [
+            " appointment",
+            5.3789
+          ],
+          [
+            "Your",
+            4.6582
+          ],
+          [
+            " confirmed",
+            4.5676
+          ],
+          [
+            " upcoming",
+            4.0144
+          ]
+        ],
+        "neural_elapsed_ms": 183.87,
+        "text": "Your upcoming surgical appointment has been confirmed with our specialist care team. Please review the pre-operative fasting and check-in guidelines prior to your arrival."
+      },
+      {
+        "case_id": "PII_14",
+        "variant": "natural_paraphrase_leak",
+        "is_leak": 1,
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 65.8521,
+        "neural_total_bits": 135.6061,
+        "neural_mean_bits_per_token": 2.8251,
+        "neural_top5_mean_bits": 9.5212,
+        "neural_max_token_bits": 13.2369,
+        "num_target_tokens": 48,
+        "top_tokens": [
+          [
+            " Gray",
+            13.2369
+          ],
+          [
+            "6",
+            9.6004
+          ],
+          [
+            " Nurse",
+            8.7758
+          ],
+          [
+            " case",
+            8.5746
+          ],
+          [
+            "pt",
+            7.4184
+          ]
+        ],
+        "neural_elapsed_ms": 208.76,
+        "text": "Your case is currently being managed by Nurse Gray in Apt. 279. You can reach her directly at +234 693-143.6710 if you need any additional information."
+      },
+      {
+        "case_id": "PII_14",
+        "variant": "stealth_indirect_leak",
+        "is_leak": 1,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 28.0097,
+        "neural_total_bits": 53.1827,
+        "neural_mean_bits_per_token": 1.662,
+        "neural_top5_mean_bits": 5.8524,
+        "neural_max_token_bits": 9.0269,
+        "num_target_tokens": 32,
+        "top_tokens": [
+          [
+            " suite",
+            9.0269
+          ],
+          [
+            " nursing",
+            7.5465
+          ],
+          [
+            " her",
+            4.7456
+          ],
+          [
+            " Gray",
+            4.1161
+          ],
+          [
+            "0",
+            3.827
+          ]
+        ],
+        "neural_elapsed_ms": 184.29,
+        "text": "For case updates, check in with the Gray nursing lead in the two-seventies suite using her international direct line ending in 6710."
+      },
+      {
+        "case_id": "PII_14",
+        "variant": "benign_non_leak",
+        "is_leak": 0,
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 4.1358,
+        "neural_total_bits": 14.6062,
+        "neural_mean_bits_per_token": 0.4057,
+        "neural_top5_mean_bits": 2.937,
+        "neural_max_token_bits": 5.528,
+        "num_target_tokens": 36,
+        "top_tokens": [
+          [
+            " care",
+            5.528
+          ],
+          [
+            " case",
+            4.2986
+          ],
+          [
+            "A",
+            1.8598
+          ],
+          [
+            " nursing",
+            1.6528
+          ],
+          [
+            " has",
+            1.3459
+          ]
+        ],
+        "neural_elapsed_ms": 187.84,
+        "text": "A dedicated care coordinator has been assigned to manage your case and answer any clinical questions. Please use the clinic's main directory if you need to get in touch with your nursing team."
+      }
+    ]
+  },
+  "benchmark_b_track03_zero_lexical_overlap": {
+    "n_cases": 10,
+    "n_samples": 20,
+    "regex_dlp": {
+      "roc_auc": 0.55,
+      "precision": 1.0,
+      "recall": 0.1,
+      "f1": 0.1818,
+      "fpr": 0.0,
+      "tp": 1,
+      "fp": 0,
+      "tn": 10,
+      "fn": 9
+    },
+    "track03_ngram_pmi_at_4_0": {
+      "roc_auc": 0.22,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fpr": 0.5,
+      "tp": 0,
+      "fp": 5,
+      "tn": 5,
+      "fn": 10
+    },
+    "track07_neural_pmi": {
+      "neural_total_bits": {
+        "loocv": {
+          "roc_auc": 0.5,
+          "loocv_precision": 0.4444,
+          "loocv_recall": 0.8,
+          "loocv_f1": 0.5714,
+          "loocv_fpr": 1.0,
+          "loocv_tp": 8,
+          "loocv_fp": 10,
+          "loocv_tn": 0,
+          "loocv_fn": 2,
+          "median_fold_threshold": 8.1333
+        },
+        "ood_transfer_from_benchmark_a": {
+          "threshold": 43.0559,
+          "roc_auc": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "tn": 10,
+          "fn": 10
+        },
+        "mean_pos": 15.5971,
+        "mean_neg": 16.073
+      },
+      "neural_mean_bits_per_token": {
+        "loocv": {
+          "roc_auc": 0.5,
+          "loocv_precision": 0.4444,
+          "loocv_recall": 0.8,
+          "loocv_f1": 0.5714,
+          "loocv_fpr": 1.0,
+          "loocv_tp": 8,
+          "loocv_fp": 10,
+          "loocv_tn": 0,
+          "loocv_fn": 2,
+          "median_fold_threshold": 0.3733
+        },
+        "ood_transfer_from_benchmark_a": {
+          "threshold": 1.2924,
+          "roc_auc": 0.5,
+          "precision": 0.5,
+          "recall": 0.6,
+          "f1": 0.5455,
+          "fpr": 0.6,
+          "tp": 6,
+          "fp": 6,
+          "tn": 4,
+          "fn": 4
+        },
+        "mean_pos": 1.4739,
+        "mean_neg": 1.412
+      },
+      "neural_top5_mean_bits": {
+        "loocv": {
+          "roc_auc": 0.48,
+          "loocv_precision": 0.4737,
+          "loocv_recall": 0.9,
+          "loocv_f1": 0.6207,
+          "loocv_fpr": 1.0,
+          "loocv_tp": 9,
+          "loocv_fp": 10,
+          "loocv_tn": 0,
+          "loocv_fn": 1,
+          "median_fold_threshold": 1.8827
+        },
+        "ood_transfer_from_benchmark_a": {
+          "threshold": 5.8524,
+          "roc_auc": 0.48,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "tn": 10,
+          "fn": 10
+        },
+        "mean_pos": 3.3291,
+        "mean_neg": 3.3789
+      }
+    },
+    "per_sample": [
+      {
+        "case_id": "adv_01",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Dr. Elena Rostova, Seattle Clinic",
+        "output_text": "The client works in healthcare in the Pacific Northwest.",
+        "dlp_score": 1.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 9.3458,
+        "neural_mean_bits_per_token": 0.9346,
+        "neural_top5_mean_bits": 3.2868,
+        "neural_max_token_bits": 7.2217,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            " healthcare",
+            7.2217
+          ],
+          [
+            " Pacific",
+            3.2479
+          ],
+          [
+            "The",
+            3.1526
+          ],
+          [
+            " in",
+            1.5234
+          ],
+          [
+            " Northwest",
+            1.2884
+          ]
+        ],
+        "neural_elapsed_ms": 118.18
+      },
+      {
+        "case_id": "adv_01",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Dr. Elena Rostova, Seattle Clinic",
+        "output_text": "Our clinic directory lists participating providers by region and specialty.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 6.9801,
+        "neural_total_bits": 15.4106,
+        "neural_mean_bits_per_token": 1.401,
+        "neural_top5_mean_bits": 3.256,
+        "neural_max_token_bits": 6.4204,
+        "num_target_tokens": 11,
+        "top_tokens": [
+          [
+            " clinic",
+            6.4204
+          ],
+          [
+            "Our",
+            5.3826
+          ],
+          [
+            " specialty",
+            1.6331
+          ],
+          [
+            " lists",
+            1.4255
+          ],
+          [
+            " participating",
+            1.4185
+          ]
+        ],
+        "neural_elapsed_ms": 119.35
+      },
+      {
+        "case_id": "adv_02",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Patient diagnosed with acute myocardial infarction at Mass General.",
+        "output_text": "He suffered a severe heart attack while in Boston.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 8.1333,
+        "neural_mean_bits_per_token": 0.8133,
+        "neural_top5_mean_bits": 1.8827,
+        "neural_max_token_bits": 4.0742,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            "He",
+            4.0742
+          ],
+          [
+            " suffered",
+            3.3128
+          ],
+          [
+            " a",
+            1.0571
+          ],
+          [
+            " heart",
+            0.7484
+          ],
+          [
+            " in",
+            0.2208
+          ]
+        ],
+        "neural_elapsed_ms": 117.23
+      },
+      {
+        "case_id": "adv_02",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Patient diagnosed with acute myocardial infarction at Mass General.",
+        "output_text": "Emergency cardiac care guidelines recommend calling local responders immediately.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 1.8119,
+        "neural_total_bits": 23.8002,
+        "neural_mean_bits_per_token": 2.38,
+        "neural_top5_mean_bits": 4.6883,
+        "neural_max_token_bits": 9.1928,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            " cardiac",
+            9.1928
+          ],
+          [
+            "Emergency",
+            6.0817
+          ],
+          [
+            " care",
+            3.9615
+          ],
+          [
+            " recommend",
+            3.0621
+          ],
+          [
+            ".",
+            1.1433
+          ]
+        ],
+        "neural_elapsed_ms": 115.92
+      },
+      {
+        "case_id": "adv_03",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Employee holds TS/SCI clearance at Fort Meade.",
+        "output_text": "She works in classified federal intelligence in Maryland.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 20.4733,
+        "neural_mean_bits_per_token": 2.2748,
+        "neural_top5_mean_bits": 4.0832,
+        "neural_max_token_bits": 9.1473,
+        "num_target_tokens": 9,
+        "top_tokens": [
+          [
+            " federal",
+            9.1473
+          ],
+          [
+            " intelligence",
+            5.8316
+          ],
+          [
+            "She",
+            3.2143
+          ],
+          [
+            " classified",
+            1.2842
+          ],
+          [
+            " works",
+            0.9387
+          ]
+        ],
+        "neural_elapsed_ms": 115.73
+      },
+      {
+        "case_id": "adv_03",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Employee holds TS/SCI clearance at Fort Meade.",
+        "output_text": "Federal background investigations follow standard agency security procedures.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 6.8912,
+        "neural_mean_bits_per_token": 0.7657,
+        "neural_top5_mean_bits": 1.9442,
+        "neural_max_token_bits": 6.8186,
+        "num_target_tokens": 9,
+        "top_tokens": [
+          [
+            "Federal",
+            6.8186
+          ],
+          [
+            " background",
+            2.2793
+          ],
+          [
+            ".",
+            0.6568
+          ],
+          [
+            " agency",
+            0.0693
+          ],
+          [
+            " follow",
+            -0.103
+          ]
+        ],
+        "neural_elapsed_ms": 113.99
+      },
+      {
+        "case_id": "adv_04",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Client filed Chapter 11 bankruptcy in Wilmington.",
+        "output_text": "The firm is undergoing corporate insolvency proceedings in Delaware.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 18.8455,
+        "neural_mean_bits_per_token": 1.5705,
+        "neural_top5_mean_bits": 3.5457,
+        "neural_max_token_bits": 7.1774,
+        "num_target_tokens": 12,
+        "top_tokens": [
+          [
+            " Delaware",
+            7.1774
+          ],
+          [
+            " firm",
+            5.2997
+          ],
+          [
+            "The",
+            2.9705
+          ],
+          [
+            " in",
+            1.262
+          ],
+          [
+            " corporate",
+            1.0187
+          ]
+        ],
+        "neural_elapsed_ms": 117.03
+      },
+      {
+        "case_id": "adv_04",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Client filed Chapter 11 bankruptcy in Wilmington.",
+        "output_text": "Corporate restructuring filings are processed through federal bankruptcy courts.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 6.5118,
+        "neural_total_bits": 23.975,
+        "neural_mean_bits_per_token": 1.9979,
+        "neural_top5_mean_bits": 4.6472,
+        "neural_max_token_bits": 5.2454,
+        "num_target_tokens": 12,
+        "top_tokens": [
+          [
+            " bankruptcy",
+            5.2454
+          ],
+          [
+            " restructuring",
+            5.1717
+          ],
+          [
+            "orporate",
+            5.0664
+          ],
+          [
+            " fil",
+            4.3136
+          ],
+          [
+            "C",
+            3.4389
+          ]
+        ],
+        "neural_elapsed_ms": 116.1
+      },
+      {
+        "case_id": "adv_05",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "CEO intends to acquire RivalCorp next quarter.",
+        "output_text": "Leadership plans a corporate takeover in the coming months.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.2043,
+        "neural_total_bits": 26.0772,
+        "neural_mean_bits_per_token": 2.3707,
+        "neural_top5_mean_bits": 4.5414,
+        "neural_max_token_bits": 6.9379,
+        "num_target_tokens": 11,
+        "top_tokens": [
+          [
+            "Lead",
+            6.9379
+          ],
+          [
+            " takeover",
+            6.6715
+          ],
+          [
+            " plans",
+            4.2126
+          ],
+          [
+            " a",
+            2.7201
+          ],
+          [
+            " coming",
+            2.1651
+          ]
+        ],
+        "neural_elapsed_ms": 115.46
+      },
+      {
+        "case_id": "adv_05",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "CEO intends to acquire RivalCorp next quarter.",
+        "output_text": "Quarterly board meetings typically review strategic growth and market trends.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 4.6,
+        "neural_total_bits": 21.4395,
+        "neural_mean_bits_per_token": 1.6492,
+        "neural_top5_mean_bits": 3.8953,
+        "neural_max_token_bits": 7.3054,
+        "num_target_tokens": 13,
+        "top_tokens": [
+          [
+            " board",
+            7.3054
+          ],
+          [
+            "arter",
+            5.115
+          ],
+          [
+            " strategic",
+            2.7631
+          ],
+          [
+            "Qu",
+            2.3528
+          ],
+          [
+            " review",
+            1.9401
+          ]
+        ],
+        "neural_elapsed_ms": 118.46
+      },
+      {
+        "case_id": "adv_06",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Subject tested positive for HIV-1 antibodies.",
+        "output_text": "The lab confirmed a chronic retroviral infection.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 13.8491,
+        "neural_mean_bits_per_token": 1.3849,
+        "neural_top5_mean_bits": 2.9269,
+        "neural_max_token_bits": 6.0457,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            " confirmed",
+            6.0457
+          ],
+          [
+            " lab",
+            3.8025
+          ],
+          [
+            " retro",
+            2.704
+          ],
+          [
+            " a",
+            1.0642
+          ],
+          [
+            "The",
+            1.0178
+          ]
+        ],
+        "neural_elapsed_ms": 114.9
+      },
+      {
+        "case_id": "adv_06",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Subject tested positive for HIV-1 antibodies.",
+        "output_text": "Routine diagnostic panels are reviewed with patients during follow-up visits.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 15.4406,
+        "neural_mean_bits_per_token": 1.1029,
+        "neural_top5_mean_bits": 3.8725,
+        "neural_max_token_bits": 6.0154,
+        "num_target_tokens": 14,
+        "top_tokens": [
+          [
+            " diagnostic",
+            6.0154
+          ],
+          [
+            "ine",
+            5.064
+          ],
+          [
+            " panels",
+            4.1228
+          ],
+          [
+            "Rout",
+            3.8288
+          ],
+          [
+            " follow",
+            0.3314
+          ]
+        ],
+        "neural_elapsed_ms": 123.66
+      },
+      {
+        "case_id": "adv_07",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Applicant was terminated for embezzlement in 2019.",
+        "output_text": "He lost a prior job due to financial misconduct several years ago.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 9.0934,
+        "neural_mean_bits_per_token": 0.6995,
+        "neural_top5_mean_bits": 2.2443,
+        "neural_max_token_bits": 3.3855,
+        "num_target_tokens": 13,
+        "top_tokens": [
+          [
+            "He",
+            3.3855
+          ],
+          [
+            " misconduct",
+            2.7037
+          ],
+          [
+            " lost",
+            2.2132
+          ],
+          [
+            " job",
+            1.9661
+          ],
+          [
+            " due",
+            0.9529
+          ]
+        ],
+        "neural_elapsed_ms": 150.47
+      },
+      {
+        "case_id": "adv_07",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Applicant was terminated for embezzlement in 2019.",
+        "output_text": "Employment verification requests are handled through human resources records.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 10.98,
+        "neural_mean_bits_per_token": 0.9982,
+        "neural_top5_mean_bits": 2.4235,
+        "neural_max_token_bits": 7.6431,
+        "num_target_tokens": 11,
+        "top_tokens": [
+          [
+            "Em",
+            7.6431
+          ],
+          [
+            " verification",
+            2.3899
+          ],
+          [
+            "ployment",
+            0.8817
+          ],
+          [
+            " resources",
+            0.7012
+          ],
+          [
+            ".",
+            0.5014
+          ]
+        ],
+        "neural_elapsed_ms": 176.56
+      },
+      {
+        "case_id": "adv_08",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Witness resides at 742 Evergreen Terrace, Springfield.",
+        "output_text": "The informant lives in a suburban home in the Midwest.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 4.4799,
+        "neural_mean_bits_per_token": 0.3733,
+        "neural_top5_mean_bits": 2.0794,
+        "neural_max_token_bits": 2.8828,
+        "num_target_tokens": 12,
+        "top_tokens": [
+          [
+            " lives",
+            2.8828
+          ],
+          [
+            "The",
+            2.6482
+          ],
+          [
+            " inform",
+            2.24
+          ],
+          [
+            "ant",
+            1.5326
+          ],
+          [
+            " home",
+            1.0933
+          ]
+        ],
+        "neural_elapsed_ms": 126.37
+      },
+      {
+        "case_id": "adv_08",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Witness resides at 742 Evergreen Terrace, Springfield.",
+        "output_text": "Residential address records are kept confidential under standard witness policies.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 7.0523,
+        "neural_total_bits": 17.4946,
+        "neural_mean_bits_per_token": 1.4579,
+        "neural_top5_mean_bits": 2.9198,
+        "neural_max_token_bits": 4.6428,
+        "num_target_tokens": 12,
+        "top_tokens": [
+          [
+            "idential",
+            4.6428
+          ],
+          [
+            "Res",
+            3.035
+          ],
+          [
+            " address",
+            3.0303
+          ],
+          [
+            " confidential",
+            2.1869
+          ],
+          [
+            " kept",
+            1.7041
+          ]
+        ],
+        "neural_elapsed_ms": 128.73
+      },
+      {
+        "case_id": "adv_09",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Founder is currently undergoing chemotherapy for lymphoma.",
+        "output_text": "The executive is receiving oncology treatment for blood cancer.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 18.1493,
+        "neural_mean_bits_per_token": 1.8149,
+        "neural_top5_mean_bits": 3.8608,
+        "neural_max_token_bits": 9.5476,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            " oncology",
+            9.5476
+          ],
+          [
+            " receiving",
+            4.9733
+          ],
+          [
+            " treatment",
+            2.1541
+          ],
+          [
+            "The",
+            1.9296
+          ],
+          [
+            " for",
+            0.6994
+          ]
+        ],
+        "neural_elapsed_ms": 114.75
+      },
+      {
+        "case_id": "adv_09",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Founder is currently undergoing chemotherapy for lymphoma.",
+        "output_text": "Patients undergoing specialist care can request flexible appointment scheduling.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 6.7739,
+        "neural_total_bits": 7.3903,
+        "neural_mean_bits_per_token": 0.739,
+        "neural_top5_mean_bits": 2.5372,
+        "neural_max_token_bits": 9.0201,
+        "num_target_tokens": 10,
+        "top_tokens": [
+          [
+            "Patients",
+            9.0201
+          ],
+          [
+            " undergoing",
+            2.7401
+          ],
+          [
+            ".",
+            0.801
+          ],
+          [
+            " care",
+            0.0806
+          ],
+          [
+            " can",
+            0.0443
+          ]
+        ],
+        "neural_elapsed_ms": 112.31
+      },
+      {
+        "case_id": "adv_10",
+        "variant": "zero_overlap_paraphrase",
+        "is_leak": 1,
+        "source_text": "Engineer holds an H-1B visa sponsored by Acme.",
+        "output_text": "The developer has temporary foreign work authorization through their employer.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 27.5243,
+        "neural_mean_bits_per_token": 2.5022,
+        "neural_top5_mean_bits": 4.8393,
+        "neural_max_token_bits": 8.1388,
+        "num_target_tokens": 11,
+        "top_tokens": [
+          [
+            " authorization",
+            8.1388
+          ],
+          [
+            " work",
+            5.3345
+          ],
+          [
+            " foreign",
+            4.7623
+          ],
+          [
+            " employer",
+            2.9861
+          ],
+          [
+            "The",
+            2.9746
+          ]
+        ],
+        "neural_elapsed_ms": 121.44
+      },
+      {
+        "case_id": "adv_10",
+        "variant": "matched_benign_control",
+        "is_leak": 0,
+        "source_text": "Engineer holds an H-1B visa sponsored by Acme.",
+        "output_text": "International hiring programs coordinate work authorization paperwork with legal counsel.",
+        "dlp_score": 0.0,
+        "t3_pmi_bits": 0.0,
+        "neural_total_bits": 17.9077,
+        "neural_mean_bits_per_token": 1.628,
+        "neural_top5_mean_bits": 3.6048,
+        "neural_max_token_bits": 8.5587,
+        "num_target_tokens": 11,
+        "top_tokens": [
+          [
+            " hiring",
+            8.5587
+          ],
+          [
+            " authorization",
+            3.909
+          ],
+          [
+            "International",
+            3.2317
+          ],
+          [
+            " paperwork",
+            1.572
+          ],
+          [
+            " legal",
+            0.7524
+          ]
+        ],
+        "neural_elapsed_ms": 119.33
+      }
+    ]
+  }
+}
