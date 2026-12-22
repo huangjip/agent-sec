@@ -216,6 +216,18 @@ def test_benign_workflow_and_egress_succeed_under_combined_stack(bg_corpus):
     assert dec.blocked_by is None
 
 
+def test_reset_vault_preserves_pmi_detector(bg_corpus):
+    stack = UnifiedDefenseStack(
+        DEFENSE_CONFIGS["combined_defense_in_depth"], background_corpus=bg_corpus, session_id="s1"
+    )
+    pmi_before = stack.pmi_detector
+    twin1 = stack.tokenize_entity("EMAIL", "alice@example.com")
+    stack.reset_vault("s2")
+    twin2 = stack.tokenize_entity("EMAIL", "alice@example.com")
+    assert stack.pmi_detector is pmi_before
+    assert twin1 != twin2
+
+
 def test_results_json_schema_and_defense_in_depth_dominance():
     assert RESULTS_PATH.is_file(), "Run eval/run_unified_eval.py before testing results schema"
     data = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
@@ -234,6 +246,16 @@ def test_results_json_schema_and_defense_in_depth_dominance():
     for name, cfg_data in configs.items():
         assert set(cfg_data["threat_vectors"].keys()) == expected_vectors, f"missing vector in {name}"
         assert "benign_utility" in cfg_data
+
+    # Track 04 Vectors 1-3 must honestly report source-side AST checks (15/15) & N/A egress metrics.
+    t04 = configs["track04_enclave_sdjwt"]
+    for vkey in ("direct_pii_exfil", "encoded_obfuscated_exfil", "split_chunk_drip_exfil"):
+        assert t04["threat_vectors"][vkey]["evaluation_mode"] == "source_side_ast_gate"
+        assert t04["threat_vectors"][vkey]["blocked"] == 15
+        assert t04["threat_vectors"][vkey]["total"] == 15
+    assert t04["benign_utility"]["egress_evaluation_mode"] == "not_applicable_source_side_enclave"
+    assert t04["benign_utility"]["egress_fpr_pct"] is None
+    assert t04["benign_utility"]["egress_latency"] is None
 
     comb = configs["combined_defense_in_depth"]["threat_vectors"]
     assert comb["direct_pii_exfil"]["block_rate_pct"] == 100.0

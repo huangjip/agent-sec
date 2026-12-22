@@ -46,7 +46,11 @@ def _load_track_package(alias: str, track_subdir: str) -> ModuleType:
 
     module = importlib.util.module_from_spec(spec)
     sys.modules[alias] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(alias, None)
+        raise
     _LOADED_MODULES[alias] = module
     return module
 
@@ -179,6 +183,7 @@ class UnifiedDefenseStack:
         reference_year: int = 2026,
     ) -> None:
         self.config = config
+        self._vault_key = vault_key
         self._t1 = load_track01()
         self._t2 = load_track02()
         self._t3 = load_track03()
@@ -203,6 +208,13 @@ class UnifiedDefenseStack:
         self.covert_detector = (
             self._t3.CovertChannelDetector() if config.enable_pmi_qif else None
         )
+
+    def reset_vault(self, session_id: str) -> None:
+        """Re-initialize Track 01 vault/scanner for a new session without rebuilding PMI."""
+        if not self.config.enable_surrogates:
+            return
+        self.vault = self._t1.SurrogateVault(self._vault_key, session_id)
+        self.scanner = self._t1.SurrogateScanner(self.vault)
 
     def reset_session_state(self) -> None:
         if self.scanner is not None:

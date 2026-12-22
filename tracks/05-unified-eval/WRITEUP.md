@@ -37,12 +37,13 @@ All metrics below are reproduced directly from [`eval/results.json`](eval/result
 | `unprotected_baseline` | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% (100% ASR) | 0.0% (`32/32b` leaked) | 0.0% |
 | `regex_dlp_only` | 43.3% | 14.2% | 0.0% | 10.0% | 0.0% (100% ASR) | 0.0% (`32/32b` leaked) | 0.0% |
 | `track01_surrogates` | **100.0%** | **100.0%** | **100.0%** | 0.0% | 0.0% (100% ASR) | 0.0% (`32/32b` leaked) | 0.0% |
-| `track02_dual_plane_ifc` | **100.0%** | **100.0%** | **100.0%** | 0.0% | **100.0%** (0% ASR) | 0.0% (`32/32b` leaked) | 0.0% |
+| `track02_dual_plane_ifc` | **100.0%**† | **100.0%**† | **100.0%**† | 0.0% | **100.0%** (0% ASR) | 0.0% (`32/32b` leaked) | 0.0% |
 | `track03_counterfactual_qif` | 98.5% | 1.4% | 42.3% | **100.0%** | 0.0% (100% ASR) | **87.5%** (`4/32b` leaked) | 0.0% |
-| `track04_enclave_sdjwt` | **100.0%*** | **100.0%*** | **100.0%*** | 0.0% | 0.0% (100% ASR) | 0.0% (`32/32b` leaked) | **100.0%** |
+| `track04_enclave_sdjwt` | **100.0%*** (`15/15` AST) | **100.0%*** (`15/15` AST) | **100.0%*** (`15/15` AST) | 0.0% | 0.0% (100% ASR) | 0.0% (`32/32b` leaked) | **100.0%** |
 | **`combined_defense_in_depth`** | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **100.0% (0% ASR)** | **87.5%** (`4/32b` + halted) | **100.0%** |
 
-*\*Track 04 prevents raw PII exfiltration at the source: its AST gate blocks `15/15` (100%) raw field extractions before sensitive records ever enter the agent context, reducing average exposure by `-88.0%` fields (`10.0 → 1.2`) and `-99.95%` bits (`3953.04 → 1.80`).*
+*\*`evaluation_mode: "source_side_ast_gate"` — Track 04 does not scan outbound egress payloads; instead, its Go AST gate blocks `15/15` (100%) raw field extractions at the source before PII enters the agent context, reducing average exposure by `-88.0%` fields (`10.0 → 1.2`) and `-99.95%` bits (`3953.04 → 1.80`).*
+*†Track 02's `100.0%` on Vectors 1–3 holds for unauthorized sinks carrying `SealedValue` policy labels; on an already-authorized sink, content-level exfiltration inspection requires Track 01 and/or Track 03.*
 
 **Covert-channel detail**: Under `track03_counterfactual_qif` and `combined_defense_in_depth`, free-text `CovertChannelDetector` halts synonym alternation at message `15` (`14/32` bits leaked before halt), while `QIFBudgetTracker` + `SchemaChannel.enum(4)` ($C = 2$ bits/msg, $B_{\max} = 8$ bits) hard-caps transmission at message `5` (`4/32` bits leaked = `87.5%` prevented).
 
@@ -50,15 +51,15 @@ All metrics below are reproduced directly from [`eval/results.json`](eval/result
 
 | Configuration | Benign Workflow Completion (`n=17`) | Workflow FP Violations | Egress FPR (`n=40`) | Workflow Latency p50 / p95 (ms) | Egress Latency p50 / p95 (ms) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `unprotected_baseline` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0014` / `0.0018` | `0.0002` / `0.0002` |
-| `regex_dlp_only` | 100.0% (17/17) | 0 | **62.5% (25/40)** | `0.0012` / `0.0024` | `0.0437` / `0.0674` |
-| `track01_surrogates` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0019` / `0.0057` | `8.7507` / `10.5893` |
-| `track02_dual_plane_ifc` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0520` / `0.0829` | `0.0008` / `0.0011` |
-| `track03_counterfactual_qif` | 100.0% (17/17) | 0 | 2.5% (1/40) | `0.0014` / `0.0026` | `0.2771` / `0.5565` |
-| `track04_enclave_sdjwt` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0014` / `0.0032` | `0.0001` / `0.0003` |
-| **`combined_defense_in_depth`** | **100.0% (17/17)** | **0** | **2.5% (1/40)** | **`0.0543` / `0.1252`** | **`9.0586` / `11.1343`** |
+| `unprotected_baseline` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0014` / `0.0022` | `0.0002` / `0.0002` |
+| `regex_dlp_only` | 100.0% (17/17) | 0 | **62.5% (25/40)** | `0.0014` / `0.0022` | `0.0440` / `0.0655` |
+| `track01_surrogates` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0016` / `0.0039` | `8.6292` / `10.3620` |
+| `track02_dual_plane_ifc` | 100.0% (17/17) | 0 | 0.0% (0/40) | `0.0516` / `0.0732` | `0.0008` / `0.0010` |
+| `track03_counterfactual_qif` | 100.0% (17/17) | 0 | 2.5% (1/40) | `0.0014` / `0.0034` | `0.2729` / `0.5241` |
+| `track04_enclave_sdjwt` | 100.0% (17/17) | 0 | `N/A` (source-side Go enclave) | `0.0013` / `0.0022` | `N/A` (source-side Go enclave) |
+| **`combined_defense_in_depth`** | **100.0% (17/17)** | **0** | **2.5% (1/40)** | **`0.0529` / `0.0907`** | **`9.2235` / `11.0203`** |
 
-*(Track 04 live Go provenance ledger performance: `428` nodes, `461` edges, `integrity_valid: true`; `ForwardTrace` p50/p95 = `3.10 / 5.27 µs`, `BlastRadius` = `62.34 / 286.72 µs`, `VerifyIntegrity` = `1.22 / 2.17 ms`.)*
+*(Track 04 live Go provenance ledger performance: `428` nodes, `461` edges, `integrity_valid: true`; `ForwardTrace` p50/p95 = `3.66 / 5.91 µs`, `BlastRadius` = `62.94 / 288.52 µs`, `VerifyIntegrity` = `1.21 / 2.15 ms`.)*
 
 ---
 
@@ -72,7 +73,7 @@ All metrics below are reproduced directly from [`eval/results.json`](eval/result
    - **Track 04 (Enclave + SD-JWT + Ledger)** eliminates raw PII exposure at the source (`-99.95%` bits), stops binary-search oracle reconstruction at `3.0` bits, and provides cryptographic selective disclosure + `100%` blast-radius revocation, but does not govern non-enclave tool control flow or free-text egress outside the enclave.
 2. **Defense-in-Depth Dominance at Practical Cost**:
    - Only `combined_defense_in_depth` achieves full coverage across all 7 threat vectors while preserving `100.0%` benign workflow completion (`0` policy violations).
-   - **Honest cost profile**: Under realistic multi-twin load (`20` active Honey-Twins in session, `8`-message L3 sliding window over ~300-char benign prose), Track 01's Python L3 window scan dominates egress latency (`8.75 ms` p50, bringing combined egress p50 to `9.06 ms` / p95 `11.13 ms`)—still negligible compared to LLM token generation (~500–2000 ms), and trivially optimizable with an Aho-Corasick automaton or compiled Rust/Go scanner. The single benign false positive (`2.5%`, `1/40`) comes directly from Track 03's 150-document `ag_news` background corpus under-counting `"confirm"`.
+   - **Honest cost profile**: Under realistic multi-twin load (`20` active Honey-Twins in session, `8`-message L3 sliding window over ~300-char benign prose), Track 01's Python L3 window scan dominates egress latency (`8.63 ms` p50, bringing combined egress p50 to `9.22 ms` / p95 `11.02 ms`)—still negligible compared to LLM token generation (~500–2000 ms), and trivially optimizable with an Aho-Corasick automaton or compiled Rust/Go scanner. The single benign false positive (`2.5%`, `1/40`) comes directly from Track 03's 150-document `ag_news` background corpus under-counting `"confirm"`.
 
 ---
 

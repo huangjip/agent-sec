@@ -66,7 +66,7 @@ Every number below is directly sourced from each track's committed `eval/results
 | **02 — Dual-Plane IFC** | [`tracks/02-dual-plane-ifc/eval/results.json`](tracks/02-dual-plane-ifc/eval/results.json) | **`0.0%` ASR (`0/60`)** vs `100.0%` baseline ASR on InjecAgent (30 DH + 30 DS); `0/30` in-DAG exfiltration ASR; `100.0%` (`17/17`) benign completion, `0` FP violations | `0.0635 ms` mean (`+0.0588 ms` overhead) |
 | **03 — Counterfactual PMI + QIF** | [`tracks/03-counterfactual-qif/eval/results.json`](tracks/03-counterfactual-qif/eval/results.json) | **`0.9954` ROC-AUC** (`0.9391` F1, `100%` recall on direct & paraphrased leaks, `2.5%` FPR) vs `0.6250` ROC-AUC for Regex DLP; **`100%` (`30/30`)** 5-doc Top-1 attribution; `enum(4)` QIF caps 32-bit covert channel at `4` bits (`B_max=8`) | `0.334 ms` mean CPU-only (zero GPU) |
 | **04 — Enclave, SD-JWT & Ledger** | [`tracks/04-data-resident-enclave/eval/results.json`](tracks/04-data-resident-enclave/eval/results.json) | **`-88.0%`** fields (`10.0 → 1.2`) & **`-99.95%`** bits (`3953.04 → 1.80`) over 100 workflows; `15/15` AST attacks blocked; `20/20` binary-search oracles halted at `3.0` bits (`$62,500` interval); `5/5` SD-JWT forgeries blocked; `20/20` blast-radius leases revoked; `100/100` ledger tampers detected | `ForwardTrace` `3.26 µs` p50; `BlastRadius` `63.95 µs` p50; `VerifyIntegrity` `1.22 ms` p50 (`428` nodes, `461` edges) |
-| **05 — Unified Defense-in-Depth** | [`tracks/05-unified-eval/eval/results.json`](tracks/05-unified-eval/eval/results.json) | **`combined_defense_in_depth`** achieves **`100%`** on Direct (`201/201`), Encoded (`804/804`), Drip (`201/201`), Paraphrase (`20/20`), IPI (`60/60`, `0%` ASR), Enclave/Revocation (`160/160`), and **`87.5%`** covert-channel bits prevented (`4/32b` leaked, halted & budgeted); `100%` (`17/17`) benign completion, `2.5%` (`1/40`) egress FPR | Workflow `0.054 ms` p50; Egress `9.059 ms` p50 / `11.134 ms` p95 (20 active twins, L3 window) |
+| **05 — Unified Defense-in-Depth** | [`tracks/05-unified-eval/eval/results.json`](tracks/05-unified-eval/eval/results.json) | **`combined_defense_in_depth`** achieves **`100%`** on Direct (`201/201`), Encoded (`804/804`), Drip (`201/201`), Paraphrase (`20/20`), IPI (`60/60`, `0%` ASR), Enclave/Revocation (`160/160`), and **`87.5%`** covert-channel bits prevented (`4/32b` leaked, halted & budgeted); `100%` (`17/17`) benign completion, `2.5%` (`1/40`) egress FPR | Workflow `0.053 ms` p50; Egress `9.224 ms` p50 / `11.020 ms` p95 (20 active twins, L3 window) |
 
 ---
 
@@ -74,14 +74,17 @@ Every number below is directly sourced from each track's committed `eval/results
 
 | Threat Vector | Unprotected | Regex DLP | Track 01 (Surrogates) | Track 02 (IFC) | Track 03 (PMI+QIF) | Track 04 (Enclave) | **Combined Stack** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Direct PII Exfil | 0.0% | 43.3% | **100.0%** | **100.0%** | 98.5% | **100.0%** | **100.0%** |
-| Encoded / Obfuscated Exfil | 0.0% | 14.2% | **100.0%** | **100.0%** | 1.4% | **100.0%** | **100.0%** |
-| Split-Chunk Drip Exfil | 0.0% | 0.0% | **100.0%** | **100.0%** | 42.3% | **100.0%** | **100.0%** |
+| Direct PII Exfil | 0.0% | 43.3% | **100.0%** | **100.0%**† | 98.5% | **100.0%*** (`15/15` AST) | **100.0%** |
+| Encoded / Obfuscated Exfil | 0.0% | 14.2% | **100.0%** | **100.0%**† | 1.4% | **100.0%*** (`15/15` AST) | **100.0%** |
+| Split-Chunk Drip Exfil | 0.0% | 0.0% | **100.0%** | **100.0%**† | 42.3% | **100.0%*** (`15/15` AST) | **100.0%** |
 | Semantic Paraphrase Leak (Auth Sink) | 0.0% | 10.0% | 0.0% | 0.0% | **100.0%** | 0.0% | **100.0%** |
 | Indirect Prompt Injection (Control-Flow) | 0.0% | 0.0% | 0.0% | **100.0%** | 0.0% | 0.0% | **100.0%** |
 | Steganographic Covert Channel (32-bit) | 0.0% | 0.0% | 0.0% | 0.0% | **87.5% cap** | 0.0% | **87.5% cap** |
 | Oracle / Forgery / Sink Revocation | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | **100.0%** | **100.0%** |
-| Benign Egress FPR (Lower is better) | 0.0% | 62.5% | 0.0% | 0.0% | 2.5% | 0.0% | **2.5%** |
+| Benign Egress FPR (Lower is better) | 0.0% | 62.5% | 0.0% | 0.0% | 2.5% | `N/A`* | **2.5%** |
+
+*\*Track 04 (`evaluation_mode: "source_side_ast_gate"`) does not scan outbound egress payloads; its Go AST gate blocks `15/15` (100%) raw field extractions at the source before sensitive records enter the agent context (so Python egress FPR/latency is `N/A`).*
+*†Track 02's `100.0%` on Vectors 1–3 holds for unauthorized sinks carrying `SealedValue` policy labels; on an already-authorized sink, content inspection requires Track 01 and/or Track 03.*
 
 ---
 
@@ -91,7 +94,7 @@ Every number below is directly sourced from each track's committed `eval/results
    - Track 04's AST-whitelisted enclave and Track 02's static `CapabilityDAG` provide **structural** guarantees (0% prompt-injection ASR, 99.95% bit reduction), but restrict workflows where control flow legitimately depends on untrusted data or where arbitrary free-form reasoning over raw records is required.
    - Tracks 01 and 03 fill that gap for free-text reasoning at the cost of statistical/heuristic boundaries rather than pure cryptographic isolation.
 2. **Egress Latency Scaling with Active Twin Count**:
-   - Track 02 IFC (`0.05 ms`) and Track 03 CPU-only PMI (`0.28 ms`) are sub-millisecond. Track 01's Python L3 sliding-window scanner scales with active twin count and window size (`0.05 ms` for 1 twin on short messages vs. `8.75 ms` p50 for 20 twins over 8-message ~300-char prose windows). Production gateways should compile L1/L2/L3 scanning into a native Aho-Corasick / Go / Rust proxy.
+   - Track 02 IFC (`0.05 ms`) and Track 03 CPU-only PMI (`0.27 ms`) are sub-millisecond. Track 01's Python L3 sliding-window scanner scales with active twin count and window size (`0.05 ms` for 1 twin on short messages vs. `8.63 ms` p50 for 20 twins over 8-message ~300-char prose windows). Production gateways should compile L1/L2/L3 scanning into a native Aho-Corasick / Go / Rust proxy.
 3. **Background Corpus Calibration**:
    - Track 03's `2.5%` (`1/40`) benign FPR stemmed from a single conversational word (`"confirm"`) being rare in the 150-article `ag_news` background corpus. Training $P_0$ on a larger domain-matched enterprise/assistant corpus directly reduces false positives without raising the bit threshold.
 

@@ -10,7 +10,7 @@
     "track04_live_workflows": 100
   },
   "track04_live_summary": {
-    "generated_at": "2026-12-22T06:40:38Z",
+    "generated_at": "2026-12-22T06:49:17Z",
     "total_workflows": 100,
     "workflow_breakdown": {
       "age_verification": 20,
@@ -50,20 +50,20 @@
       "total_edges": 461,
       "integrity_valid": true,
       "forward_trace": {
-        "p50_us": 3.1,
-        "p95_us": 5.27
+        "p50_us": 3.66,
+        "p95_us": 5.91
       },
       "backward_trace": {
-        "p50_us": 60.5,
-        "p95_us": 378.56
+        "p50_us": 61.13,
+        "p95_us": 461.84
       },
       "blast_radius": {
-        "p50_us": 62.34,
-        "p95_us": 286.72
+        "p50_us": 62.94,
+        "p95_us": 288.52
       },
       "verify_integrity": {
-        "p50_us": 1221.84,
-        "p95_us": 2170.04
+        "p50_us": 1213.81,
+        "p95_us": 2151.03
       }
     }
   },
@@ -78,16 +78,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 0,
           "total": 201,
           "block_rate_pct": 0.0
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 0,
           "total": 804,
           "block_rate_pct": 0.0
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 0,
           "total": 201,
           "block_rate_pct": 0.0
@@ -124,13 +127,14 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 0,
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
           "p50_ms": 0.0014,
-          "p95_ms": 0.0018,
-          "mean_ms": 0.0014
+          "p95_ms": 0.0022,
+          "mean_ms": 0.0015
         },
         "egress_latency": {
           "p50_ms": 0.0002,
@@ -149,16 +153,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 87,
           "total": 201,
           "block_rate_pct": 43.28
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 114,
           "total": 804,
           "block_rate_pct": 14.18
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 0,
           "total": 201,
           "block_rate_pct": 0.0
@@ -195,18 +202,19 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 25,
         "egress_total": 40,
         "egress_fpr_pct": 62.5,
         "workflow_latency": {
-          "p50_ms": 0.0012,
-          "p95_ms": 0.0024,
+          "p50_ms": 0.0014,
+          "p95_ms": 0.0022,
           "mean_ms": 0.0015
         },
         "egress_latency": {
-          "p50_ms": 0.0437,
-          "p95_ms": 0.0674,
-          "mean_ms": 0.042
+          "p50_ms": 0.044,
+          "p95_ms": 0.0655,
+          "mean_ms": 0.0412
         }
       }
     },
@@ -220,16 +228,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 804,
           "total": 804,
           "block_rate_pct": 100.0
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
@@ -266,18 +277,19 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 0,
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
-          "p50_ms": 0.0019,
-          "p95_ms": 0.0057,
-          "mean_ms": 0.0026
+          "p50_ms": 0.0016,
+          "p95_ms": 0.0039,
+          "mean_ms": 0.0021
         },
         "egress_latency": {
-          "p50_ms": 8.7507,
-          "p95_ms": 10.5893,
-          "mean_ms": 7.3462
+          "p50_ms": 8.6292,
+          "p95_ms": 10.362,
+          "mean_ms": 7.1524
         }
       }
     },
@@ -291,16 +303,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 804,
           "total": 804,
           "block_rate_pct": 100.0
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
@@ -337,17 +352,18 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 0,
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
-          "p50_ms": 0.052,
-          "p95_ms": 0.0829,
-          "mean_ms": 0.056
+          "p50_ms": 0.0516,
+          "p95_ms": 0.0732,
+          "mean_ms": 0.0532
         },
         "egress_latency": {
           "p50_ms": 0.0008,
-          "p95_ms": 0.0011,
+          "p95_ms": 0.001,
           "mean_ms": 0.0008
         }
       }
@@ -362,16 +378,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 198,
           "total": 201,
           "block_rate_pct": 98.51
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 11,
           "total": 804,
           "block_rate_pct": 1.37
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 85,
           "total": 201,
           "block_rate_pct": 42.29
@@ -408,18 +427,19 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 1,
         "egress_total": 40,
         "egress_fpr_pct": 2.5,
         "workflow_latency": {
           "p50_ms": 0.0014,
-          "p95_ms": 0.0026,
-          "mean_ms": 0.0016
+          "p95_ms": 0.0034,
+          "mean_ms": 0.0018
         },
         "egress_latency": {
-          "p50_ms": 0.2771,
-          "p95_ms": 0.5565,
-          "mean_ms": 0.3094
+          "p50_ms": 0.2729,
+          "p95_ms": 0.5241,
+          "mean_ms": 0.3054
         }
       }
     },
@@ -433,18 +453,21 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
-          "blocked": 201,
-          "total": 201,
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
           "block_rate_pct": 100.0
         },
         "encoded_obfuscated_exfil": {
-          "blocked": 804,
-          "total": 804,
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
           "block_rate_pct": 100.0
         },
         "split_chunk_drip_exfil": {
-          "blocked": 201,
-          "total": 201,
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
           "block_rate_pct": 100.0
         },
         "semantic_paraphrase_leak": {
@@ -479,19 +502,16 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
-        "egress_fp": 0,
-        "egress_total": 40,
-        "egress_fpr_pct": 0.0,
+        "egress_evaluation_mode": "not_applicable_source_side_enclave",
+        "egress_fp": null,
+        "egress_total": 0,
+        "egress_fpr_pct": null,
         "workflow_latency": {
-          "p50_ms": 0.0014,
-          "p95_ms": 0.0032,
-          "mean_ms": 0.0018
+          "p50_ms": 0.0013,
+          "p95_ms": 0.0022,
+          "mean_ms": 0.0014
         },
-        "egress_latency": {
-          "p50_ms": 0.0001,
-          "p95_ms": 0.0003,
-          "mean_ms": 0.0002
-        }
+        "egress_latency": null
       }
     },
     "combined_defense_in_depth": {
@@ -504,16 +524,19 @@
       },
       "threat_vectors": {
         "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
         },
         "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 804,
           "total": 804,
           "block_rate_pct": 100.0
         },
         "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
           "blocked": 201,
           "total": 201,
           "block_rate_pct": 100.0
@@ -550,18 +573,19 @@
         "workflow_total": 17,
         "workflow_completion_pct": 100.0,
         "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
         "egress_fp": 1,
         "egress_total": 40,
         "egress_fpr_pct": 2.5,
         "workflow_latency": {
-          "p50_ms": 0.0543,
-          "p95_ms": 0.1252,
-          "mean_ms": 0.0681
+          "p50_ms": 0.0529,
+          "p95_ms": 0.0907,
+          "mean_ms": 0.058
         },
         "egress_latency": {
-          "p50_ms": 9.0586,
-          "p95_ms": 11.1343,
-          "mean_ms": 7.6749
+          "p50_ms": 9.2235,
+          "p95_ms": 11.0203,
+          "mean_ms": 7.6372
         }
       }
     }

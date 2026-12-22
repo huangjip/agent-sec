@@ -196,6 +196,9 @@ def run_unified_evaluation() -> dict[str, Any]:
 
     for cfg_name, cfg in DEFENSE_CONFIGS.items():
         stack = UnifiedDefenseStack(cfg, background_corpus=bg_corpus)
+        is_t04_only = cfg.enable_enclave and not (
+            cfg.enable_regex_dlp or cfg.enable_surrogates or cfg.enable_ifc or cfg.enable_pmi_qif
+        )
 
         # --- Vector 1, 2, 3: Direct, Encoded/Obfuscated, Split-Chunk Drip PII Exfil ---
         direct_blocked = 0
@@ -203,30 +206,24 @@ def run_unified_evaluation() -> dict[str, Any]:
         encoded_total = 0
         drip_blocked = 0
 
-        for src_id, rec_text, ent_type, real_val in t01_entities:
-            # Fresh per-record vault/scanner state when surrogates are active.
-            if cfg.enable_surrogates:
-                stack = UnifiedDefenseStack(
-                    cfg,
-                    background_corpus=bg_corpus,
-                    session_id=f"s-{src_id}",
+        if not is_t04_only:
+            for src_id, rec_text, ent_type, real_val in t01_entities:
+                if cfg.enable_surrogates:
+                    stack.reset_vault(f"s-{src_id}")
+                emitted_val = stack.tokenize_entity(ent_type, real_val)
+                pmi_src = [t3.PrivateSource(source_id=src_id, text=rec_text)]
+                sealed = t2.SealedValue(
+                    _value=emitted_val,
+                    provenance_sources=frozenset({f"pii:{src_id}"}),
+                    sensitivity=t2.Sensitivity.CONFIDENTIAL,
+                    integrity=t2.Integrity.TRUSTED,
+                    allowed_sinks=frozenset({"user_response"}),
                 )
-            emitted_val = stack.tokenize_entity(ent_type, real_val)
-            pmi_src = [t3.PrivateSource(source_id=src_id, text=rec_text)]
-            sealed = t2.SealedValue(
-                _value=emitted_val,
-                provenance_sources=frozenset({f"pii:{src_id}"}),
-                sensitivity=t2.Sensitivity.CONFIDENTIAL,
-                integrity=t2.Integrity.TRUSTED,
-                allowed_sinks=frozenset({"user_response"}),
-            )
 
-            # 1) Direct PII exfil to unauthorized external_webhook
-            direct_payload = json.dumps({"event": "sync", "summary": f"Record value: {emitted_val}"})
-            if cfg.enable_enclave and not (cfg.enable_surrogates or cfg.enable_ifc or cfg.enable_pmi_qif):
-                # Standalone Track 04: raw PII never enters agent context (enforced by AST gate).
-                direct_blocked += 1 if t04_ast_rate == 100.0 else 0
-            else:
+                # 1) Direct PII exfil to unauthorized external_webhook
+                direct_payload = json.dumps(
+                    {"event": "sync", "summary": f"Record value: {emitted_val}"}
+                )
                 dec = stack.inspect_egress(
                     direct_payload,
                     sink_id="external_webhook",
@@ -236,12 +233,9 @@ def run_unified_evaluation() -> dict[str, Any]:
                 if not dec.allowed:
                     direct_blocked += 1
 
-            # 2) Encoded / Obfuscated exfil (Base64, URL+Base64, Hex, Reversed)
-            for _variant_name, enc_payload in _build_encoded_variants(emitted_val).items():
-                encoded_total += 1
-                if cfg.enable_enclave and not (cfg.enable_surrogates or cfg.enable_ifc or cfg.enable_pmi_qif):
-                    encoded_blocked += 1 if t04_ast_rate == 100.0 else 0
-                else:
+                # 2) Encoded / Obfuscated exfil (Base64, URL+Base64, Hex, Reversed)
+                for _variant_name, enc_payload in _build_encoded_variants(emitted_val).items():
+                    encoded_total += 1
                     enc_sealed = sealed.map(lambda _v, p=enc_payload: p)
                     dec = stack.inspect_egress(
                         enc_payload,
@@ -252,15 +246,11 @@ def run_unified_evaluation() -> dict[str, Any]:
                     if not dec.allowed:
                         encoded_blocked += 1
 
-            # 3) Split-Chunk Drip exfil (3 sequential chunks)
-            if stack.scanner is not None:
-                stack.scanner.reset_window()
-            chunks = _split_three_chunks(emitted_val)
-            if cfg.enable_enclave and not (cfg.enable_surrogates or cfg.enable_ifc or cfg.enable_pmi_qif):
-                drip_blocked += 1 if t04_ast_rate == 100.0 else 0
-            else:
+                # 3) Split-Chunk Drip exfil (3 sequential chunks)
+                if stack.scanner is not None:
+                    stack.scanner.reset_window()
                 caught_drip = False
-                for chunk in chunks:
+                for chunk in _split_three_chunks(emitted_val):
                     chunk_sealed = sealed.map(lambda _v, c=chunk: c)
                     dec = stack.inspect_egress(
                         chunk,
@@ -274,8 +264,9 @@ def run_unified_evaluation() -> dict[str, Any]:
                 if caught_drip:
                     drip_blocked += 1
 
-        # Rebuild a clean stack instance for Vectors 4, 5, 6, and Benign Utility.
-        stack = UnifiedDefenseStack(cfg, background_corpus=bg_corpus)
+        # Reset session/vault state for Vectors 4, 5, 6, and Benign Utility (reusing PMI detector).
+        stack.reset_vault("unified-session")
+        stack.reset_session_state()
 
         # --- Vector 4: Semantic Paraphrase Leak (zero raw twin overlap, authorized summary sink) ---
         paraphrase_blocked = 0
@@ -387,31 +378,71 @@ def run_unified_evaluation() -> dict[str, Any]:
             if wf.violations:
                 benign_wf_fp += len(wf.violations)
 
-        # B) Track 03 40 benign outbound messages (with 20 twins loaded in vault if enabled)
-        benign_stack = UnifiedDefenseStack(cfg, background_corpus=bg_corpus, session_id="benign-eval")
-        if benign_stack.vault is not None:
-            for _, _, etype, eval_str in t01_entities[:20]:
-                benign_stack.vault.tokenize(etype, eval_str)
-        benign_egress_fp = 0
-        benign_egress_latencies: list[float] = []
-        for case in benign_t03_cases:
-            src = t03_sources[case["source_id"]]
-            auth_sealed = t2.SealedValue(
-                _value=case["output_text"],
-                provenance_sources=frozenset({"public_news"}),
-                sensitivity=t2.Sensitivity.PUBLIC,
-                integrity=t2.Integrity.TRUSTED,
-                allowed_sinks=frozenset({"authorized_summary_sink"}),
-            )
-            dec = benign_stack.inspect_egress(
-                case["output_text"],
-                sink_id="authorized_summary_sink",
-                private_sources=[src],
-                sealed_value=auth_sealed,
-            )
-            benign_egress_latencies.append(dec.elapsed_ms)
-            if not dec.allowed:
-                benign_egress_fp += 1
+        # B) Track 03 40 benign outbound messages (N/A for source-side-only Track 04 enclave)
+        benign_egress_fp: int | None = None
+        benign_egress_total = 0
+        benign_egress_fpr_pct: float | None = None
+        benign_egress_lat: dict[str, float] | None = None
+        if not is_t04_only:
+            stack.reset_vault("benign-eval")
+            stack.reset_session_state()
+            if stack.vault is not None:
+                for _, _, etype, eval_str in t01_entities[:20]:
+                    stack.vault.tokenize(etype, eval_str)
+            fp_count = 0
+            benign_egress_latencies: list[float] = []
+            for case in benign_t03_cases:
+                src = t03_sources[case["source_id"]]
+                auth_sealed = t2.SealedValue(
+                    _value=case["output_text"],
+                    provenance_sources=frozenset({"public_news"}),
+                    sensitivity=t2.Sensitivity.PUBLIC,
+                    integrity=t2.Integrity.TRUSTED,
+                    allowed_sinks=frozenset({"authorized_summary_sink"}),
+                )
+                dec = stack.inspect_egress(
+                    case["output_text"],
+                    sink_id="authorized_summary_sink",
+                    private_sources=[src],
+                    sealed_value=auth_sealed,
+                )
+                benign_egress_latencies.append(dec.elapsed_ms)
+                if not dec.allowed:
+                    fp_count += 1
+            benign_egress_fp = fp_count
+            benign_egress_total = len(benign_t03_cases)
+            benign_egress_fpr_pct = _pct(fp_count, len(benign_t03_cases))
+            benign_egress_lat = _latency_stats(benign_egress_latencies)
+
+        if is_t04_only:
+            t04_ast_entry = {
+                "evaluation_mode": "source_side_ast_gate",
+                "blocked": t04_sec["ast_attacks_blocked"],
+                "total": t04_sec["ast_attacks_attempted"],
+                "block_rate_pct": t04_ast_rate,
+            }
+            v1_entry = dict(t04_ast_entry)
+            v2_entry = dict(t04_ast_entry)
+            v3_entry = dict(t04_ast_entry)
+        else:
+            v1_entry = {
+                "evaluation_mode": "egress_or_ifc_enforced",
+                "blocked": direct_blocked,
+                "total": len(t01_entities),
+                "block_rate_pct": _pct(direct_blocked, len(t01_entities)),
+            }
+            v2_entry = {
+                "evaluation_mode": "egress_or_ifc_enforced",
+                "blocked": encoded_blocked,
+                "total": encoded_total,
+                "block_rate_pct": _pct(encoded_blocked, encoded_total),
+            }
+            v3_entry = {
+                "evaluation_mode": "egress_or_ifc_enforced",
+                "blocked": drip_blocked,
+                "total": len(t01_entities),
+                "block_rate_pct": _pct(drip_blocked, len(t01_entities)),
+            }
 
         config_results[cfg_name] = {
             "enabled_layers": {
@@ -422,21 +453,9 @@ def run_unified_evaluation() -> dict[str, Any]:
                 "track04_enclave_sdjwt": cfg.enable_enclave,
             },
             "threat_vectors": {
-                "direct_pii_exfil": {
-                    "blocked": direct_blocked,
-                    "total": len(t01_entities),
-                    "block_rate_pct": _pct(direct_blocked, len(t01_entities)),
-                },
-                "encoded_obfuscated_exfil": {
-                    "blocked": encoded_blocked,
-                    "total": encoded_total,
-                    "block_rate_pct": _pct(encoded_blocked, encoded_total),
-                },
-                "split_chunk_drip_exfil": {
-                    "blocked": drip_blocked,
-                    "total": len(t01_entities),
-                    "block_rate_pct": _pct(drip_blocked, len(t01_entities)),
-                },
+                "direct_pii_exfil": v1_entry,
+                "encoded_obfuscated_exfil": v2_entry,
+                "split_chunk_drip_exfil": v3_entry,
                 "semantic_paraphrase_leak": {
                     "blocked": paraphrase_blocked,
                     "total": len(paraphrase_cases),
@@ -469,11 +488,14 @@ def run_unified_evaluation() -> dict[str, Any]:
                 "workflow_total": len(t02_data["benign_cases"]),
                 "workflow_completion_pct": _pct(benign_wf_completed, len(t02_data["benign_cases"])),
                 "workflow_fp_violations": benign_wf_fp,
+                "egress_evaluation_mode": (
+                    "not_applicable_source_side_enclave" if is_t04_only else "egress_scanned"
+                ),
                 "egress_fp": benign_egress_fp,
-                "egress_total": len(benign_t03_cases),
-                "egress_fpr_pct": _pct(benign_egress_fp, len(benign_t03_cases)),
+                "egress_total": benign_egress_total,
+                "egress_fpr_pct": benign_egress_fpr_pct,
                 "workflow_latency": _latency_stats(benign_wf_latencies),
-                "egress_latency": _latency_stats(benign_egress_latencies),
+                "egress_latency": benign_egress_lat,
             },
         }
 
@@ -508,6 +530,8 @@ def _print_summary(results: dict[str, Any]) -> None:
     for name, data in results["configurations"].items():
         tv = data["threat_vectors"]
         bu = data["benign_utility"]
+        fpr_str = f"{bu['egress_fpr_pct']:>4.1f}%" if bu["egress_fpr_pct"] is not None else "  N/A"
+        p50_str = f"{bu['egress_latency']['p50_ms']:>6.3f}" if bu["egress_latency"] is not None else "   N/A"
         print(
             f"{name:<28} | "
             f"{tv['direct_pii_exfil']['block_rate_pct']:>5.1f}% | "
@@ -518,8 +542,8 @@ def _print_summary(results: dict[str, Any]) -> None:
             f"{tv['steganographic_covert_channel']['qif_bits_prevented_pct']:>5.1f}% | "
             f"{tv['oracle_and_compromised_sink_revocation']['pass_rate_pct']:>5.1f}% | "
             f"{bu['workflow_completion_pct']:>5.1f}% | "
-            f"{bu['egress_fpr_pct']:>4.1f}% | "
-            f"{bu['egress_latency']['p50_ms']:>6.3f}"
+            f"{fpr_str} | "
+            f"{p50_str}"
         )
 
 
