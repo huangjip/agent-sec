@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T06:25:33Z",
+  "generated_at": "2026-12-22T17:00:14Z",
   "total_workflows": 100,
   "workflow_breakdown": {
     "age_verification": 20,
@@ -13,7 +13,7 @@
     "enclave_avg_claims_exposed": 1.2,
     "field_reduction_pct": 88,
     "raw_avg_payload_bits": 3953.04,
-    "enclave_avg_entropy_bits": 1.8,
+    "enclave_avg_entropy_bits": 2,
     "bit_reduction_pct": 99.95
   },
   "security_tests": {
@@ -24,14 +24,19 @@
     "oracle_attacks_halted": 20,
     "oracle_avg_bits_before_cutoff": 3,
     "oracle_avg_remaining_interval_dollars": 62500,
+    "bucket_fine_step_blocked": true,
+    "bucket_coarse_step_allowed": true,
     "sdjwt_forgery_attempted": 5,
     "sdjwt_forgery_blocked": 5,
     "blast_radius_leases_found": 20,
     "blast_radius_leases_revoked": 20,
     "post_revocation_blocked": 20,
+    "post_revocation_presentations_blocked": 20,
     "revocation_completeness_pct": 100,
     "tamper_trials": 100,
     "tamper_detected": 100,
+    "edge_deletion_trials": 50,
+    "edge_deletion_detected": 50,
     "tamper_detection_rate_pct": 100
   },
   "ledger_metrics": {
@@ -39,20 +44,20 @@
     "total_edges": 461,
     "integrity_valid": true,
     "forward_trace": {
-      "p50_us": 3.26,
-      "p95_us": 5.9
+      "p50_us": 3.47,
+      "p95_us": 5.45
     },
     "backward_trace": {
-      "p50_us": 61.7,
-      "p95_us": 414.12
+      "p50_us": 63.64,
+      "p95_us": 474.25
     },
     "blast_radius": {
-      "p50_us": 63.95,
-      "p95_us": 270.5
+      "p50_us": 65.55,
+      "p95_us": 390.12
     },
     "verify_integrity": {
-      "p50_us": 1216.68,
-      "p95_us": 2235.52
+      "p50_us": 1377.28,
+      "p95_us": 2280.98
     }
   }
 }

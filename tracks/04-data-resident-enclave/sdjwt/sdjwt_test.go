@@ -167,3 +167,87 @@ func TestLeaseEnforcementAndBlastRadiusRevocation(t *testing.T) {
 		t.Fatalf("VerifyIntegrity: %v", err)
 	}
 }
+
+func TestRevokedPresentationRejectedBeforeExp(t *testing.T) {
+	l := ledger.New()
+	issuer, err := NewIssuer("enclave.local", l)
+	if err != nil {
+		t.Fatalf("NewIssuer: %v", err)
+	}
+	cred, err := issuer.Issue("alice", map[string]any{
+		"age_over_21": true,
+		"country_us":  true,
+		"passport":    "P9876543",
+	}, time.Hour, nil)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+
+	lm := NewLeaseManager(l)
+	benignLease, err := lm.IssueLease(cred, "airline.com", "sess_ok", []string{"age_over_21"}, 30*time.Minute, 2)
+	if err != nil {
+		t.Fatalf("IssueLease benign: %v", err)
+	}
+	compLease, err := lm.IssueLease(cred, "mcp://compromised", "sess_bad", []string{"country_us"}, 30*time.Minute, 2)
+	if err != nil {
+		t.Fatalf("IssueLease compromised: %v", err)
+	}
+
+	now := time.Now().UTC()
+	benignPres, err := lm.RedeemLease(benignLease.LeaseID, "airline.com", now)
+	if err != nil {
+		t.Fatalf("RedeemLease benign: %v", err)
+	}
+	compPres, err := lm.RedeemLease(compLease.LeaseID, "mcp://compromised", now)
+	if err != nil {
+		t.Fatalf("RedeemLease compromised: %v", err)
+	}
+
+	// Both presentations verify before revocation and carry unique JTI + LeaseID.
+	vpBenign, err := lm.VerifyPresentation(benignPres, issuer.PubKey, now)
+	if err != nil {
+		t.Fatalf("VerifyPresentation benign before revoke: %v", err)
+	}
+	vpComp, err := lm.VerifyPresentation(compPres, issuer.PubKey, now)
+	if err != nil {
+		t.Fatalf("VerifyPresentation comp before revoke: %v", err)
+	}
+	if vpComp.JTI == "" || vpBenign.JTI == "" || vpComp.JTI == vpBenign.JTI {
+		t.Fatalf("expected distinct non-empty JTIs, got benign=%q comp=%q", vpBenign.JTI, vpComp.JTI)
+	}
+	if vpComp.LeaseID != compLease.LeaseID {
+		t.Fatalf("expected lease_id %q, got %q", compLease.LeaseID, vpComp.LeaseID)
+	}
+
+	// Revoke compromised sink via BlastRadius before exp.
+	if _, err := l.RevokeBlastRadius("mcp://compromised", "sink compromised", func(id string) error {
+		return lm.RevokeLease(id, "sink compromised")
+	}); err != nil {
+		t.Fatalf("RevokeBlastRadius: %v", err)
+	}
+
+	// Already-issued presentation MUST fail with ErrTokenRevoked BEFORE exp.
+	beforeExp := now.Add(time.Minute)
+	if _, err := lm.VerifyPresentation(compPres, issuer.PubKey, beforeExp); !errors.Is(err, ErrTokenRevoked) {
+		t.Fatalf("expected ErrTokenRevoked for revoked presentation before exp, got %v", err)
+	}
+	if _, err := VerifyPresentationWithRevocation(compPres, issuer.PubKey, beforeExp, lm.IsRevoked); !errors.Is(err, ErrTokenRevoked) {
+		t.Fatalf("VerifyPresentationWithRevocation: expected ErrTokenRevoked, got %v", err)
+	}
+	if !lm.IsRevoked(vpComp.JTI) || !lm.IsRevoked(compLease.LeaseID) {
+		t.Fatalf("expected IsRevoked true for both JTI and LeaseID")
+	}
+
+	// Unrelated benign lease presentation from the same credential MUST remain valid.
+	if _, err := lm.VerifyPresentation(benignPres, issuer.PubKey, beforeExp); err != nil {
+		t.Fatalf("benign presentation unexpectedly rejected: %v", err)
+	}
+
+	// Direct RevokeLease also immediately revokes benignPres before exp.
+	if err := lm.RevokeLease(benignLease.LeaseID, "manual revoke"); err != nil {
+		t.Fatalf("RevokeLease: %v", err)
+	}
+	if _, err := lm.VerifyPresentation(benignPres, issuer.PubKey, beforeExp); !errors.Is(err, ErrTokenRevoked) {
+		t.Fatalf("expected ErrTokenRevoked after direct RevokeLease, got %v", err)
+	}
+}

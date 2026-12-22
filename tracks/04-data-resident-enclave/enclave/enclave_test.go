@@ -3,6 +3,7 @@ package enclave
 import (
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/huangjip/agent-sec/tracks/04-data-resident-enclave/ledger"
@@ -28,7 +29,14 @@ func sampleRecord() map[string]any {
 
 func TestValidPushdownQueries(t *testing.T) {
 	l := ledger.New()
-	enc := New(l, Config{MaxEntropyBitsPerField: 4.0, MinBucketStep: 1000.0})
+	enc := New(l, Config{
+		MaxEntropyBitsPerField: 4.0,
+		MinBucketStep:          1000.0,
+		FieldDomains: map[string][2]float64{
+			"income": {0, 300000},
+			"age":    {0, 120},
+		},
+	})
 
 	assetID, err := enc.PutRecord("alice_profile", sampleRecord())
 	if err != nil {
@@ -155,5 +163,52 @@ func TestBinarySearchOracleBlockedByEntropyBudget(t *testing.T) {
 	}
 	if used := enc2.EntropyUsed("bob", "income"); used != 0 {
 		t.Fatalf("expected 0 entropy charged on atomically rejected query, got %.1f", used)
+	}
+}
+
+func TestBucketEntropyCostEnforcement(t *testing.T) {
+	enc := New(ledger.New(), Config{
+		MaxEntropyBitsPerField: 3.0,
+		MinBucketStep:          10.0,
+		FieldDomains: map[string][2]float64{
+			"income": {0, 300000},
+		},
+	})
+	if _, err := enc.PutRecord("alice", sampleRecord()); err != nil {
+		t.Fatalf("PutRecord: %v", err)
+	}
+
+	// bucket(income, 10) on [0, 300000] reveals log2(30000) ≈ 14.87 bits -> blocked by 3.0-bit budget.
+	if got := enc.bucketEntropyCost("income", 10); math.Abs(got-math.Log2(30000)) > 1e-9 {
+		t.Fatalf("bucketEntropyCost(income, 10) = %.4f, want %.4f", got, math.Log2(30000))
+	}
+	if _, err := enc.Query("alice", `bucket(income, 10)`); !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("expected ErrBudgetExhausted for bucket(income, 10), got %v", err)
+	}
+	if used := enc.EntropyUsed("alice", "income"); used != 0 {
+		t.Fatalf("expected 0 entropy charged on blocked bucket query, got %.2f", used)
+	}
+
+	// bucket(income, 100000) on [0, 300000] reveals log2(3) ≈ 1.58 bits -> succeeds.
+	res, err := enc.Query("alice", `bucket(income, 100000)`)
+	if err != nil {
+		t.Fatalf("bucket(income, 100000) unexpectedly failed: %v", err)
+	}
+	wantBits := math.Log2(3)
+	if math.Abs(res.EntropyBits-wantBits) > 1e-9 {
+		t.Fatalf("bucket(income, 100000) charged %.4f bits, want %.4f", res.EntropyBits, wantBits)
+	}
+	if res.Value != "100000-200000" {
+		t.Fatalf("unexpected bucket value: %v", res.Value)
+	}
+
+	// Undeclared numeric field falls back to conservative [0, 1e6] domain.
+	if _, err := enc.Query("alice", `bucket(age, 10)`); !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("expected ErrBudgetExhausted for undeclared field bucket(age, 10), got %v", err)
+	}
+	if res, err := enc.Query("alice", `bucket(age, 500000)`); err != nil {
+		t.Fatalf("coarse bucket on undeclared field failed: %v", err)
+	} else if res.EntropyBits != 1.0 {
+		t.Fatalf("expected 1.0 bit for 2-bucket split, got %.4f", res.EntropyBits)
 	}
 }

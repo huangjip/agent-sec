@@ -298,4 +298,91 @@ func TestPartialBlastRadiusRevocation(t *testing.T) {
 	}
 }
 
+func TestEdgeDeletionTamperDetection(t *testing.T) {
+	buildRevokedLedger := func(appendAfter bool) (*Ledger, string) {
+		l := New()
+		a, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+		lease, _ := l.AddNode(NodeLease, "lease_1", []string{a.ID}, map[string]string{
+			"lease_id":    "lease_1",
+			"target_sink": "mcp://compromised",
+		})
+		_, _ = l.AddEdge(a.ID, lease.ID, EdgeComputedBy, nil)
+		if _, err := l.RevokeBlastRadius("mcp://compromised", "compromised", nil); err != nil {
+			t.Fatalf("RevokeBlastRadius: %v", err)
+		}
+		var revokedEdgeID string
+		for _, e := range l.edges {
+			if e.Type == EdgeRevokedBy {
+				revokedEdgeID = e.ID
+				break
+			}
+		}
+		if appendAfter {
+			// Append another node after revocation so REVOKED_BY is mid-chain.
+			_, _ = l.AddNode(NodeDataAsset, "later_asset", nil, nil)
+		}
+		return l, revokedEdgeID
+	}
+
+	for _, tc := range []struct {
+		name        string
+		appendAfter bool
+	}{
+		{"tail REVOKED_BY edge deletion", false},
+		{"mid-chain REVOKED_BY edge deletion", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, revEdgeID := buildRevokedLedger(tc.appendAfter)
+			if err := l.VerifyIntegrity(); err != nil {
+				t.Fatalf("baseline VerifyIntegrity: %v", err)
+			}
+
+			// 1. Snapshot tamper: delete the REVOKED_BY edge and ImportJSON.
+			raw, err := l.ExportJSON()
+			if err != nil {
+				t.Fatalf("ExportJSON: %v", err)
+			}
+			var snap Snapshot
+			if err := json.Unmarshal(raw, &snap); err != nil {
+				t.Fatalf("Unmarshal: %v", err)
+			}
+			filtered := make([]Edge, 0, len(snap.Edges)-1)
+			for _, e := range snap.Edges {
+				if e.ID != revEdgeID {
+					filtered = append(filtered, e)
+				}
+			}
+			if len(filtered) != len(snap.Edges)-1 {
+				t.Fatalf("failed to find REVOKED_BY edge in snapshot")
+			}
+			snap.Edges = filtered
+			tampered, _ := json.Marshal(snap)
+			if _, err := ImportJSON(tampered); !errors.Is(err, ErrTamperDetected) {
+				t.Fatalf("ImportJSON with deleted edge: expected ErrTamperDetected, got %v", err)
+			}
+
+			// Even if attacker decrements EntryCount on a mid-chain deletion, PrevHash/Seq gap catches it.
+			if tc.appendAfter {
+				snap.EntryCount--
+				tampered2, _ := json.Marshal(snap)
+				if _, err := ImportJSON(tampered2); !errors.Is(err, ErrTamperDetected) {
+					t.Fatalf("ImportJSON with adjusted EntryCount on mid-chain deletion: expected ErrTamperDetected, got %v", err)
+				}
+			}
+
+			// 2. Direct in-memory tamper: delete the REVOKED_BY edge and call VerifyIntegrity().
+			memFiltered := make([]*Edge, 0, len(l.edges)-1)
+			for _, e := range l.edges {
+				if e.ID != revEdgeID {
+					memFiltered = append(memFiltered, e)
+				}
+			}
+			l.edges = memFiltered
+			if err := l.VerifyIntegrity(); !errors.Is(err, ErrTamperDetected) {
+				t.Fatalf("in-memory VerifyIntegrity with deleted edge: expected ErrTamperDetected, got %v", err)
+			}
+		})
+	}
+}
+
 
