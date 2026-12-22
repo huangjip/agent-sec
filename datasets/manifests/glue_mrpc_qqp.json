@@ -1,0 +1,45 @@
+{
+ "dataset": "glue_mrpc_qqp",
+ "source": "hf:nyu-mll/glue",
+ "revision": "bcdcba79d07bc864c1c254ccfcedcce55bcc9a8c",
+ "fetched_at": "2026-12-22T13:55:07Z",
+ "files": [
+  {
+   "path": "raw/glue_mrpc_qqp/mrpc/test-00000-of-00001.parquet",
+   "bytes": 308441,
+   "sha256": "a623ed1cbdf445b11f8e249acbf649d7d3a5ee58c918554c40cbd8307e488693",
+   "rows": 1725
+  },
+  {
+   "path": "raw/glue_mrpc_qqp/mrpc/train-00000-of-00001.parquet",
+   "bytes": 649281,
+   "sha256": "61fd41301e0e244b0420c4350a170c8e7cf64740335fc875a4af2d79af0df0af",
+   "rows": 3668
+  },
+  {
+   "path": "raw/glue_mrpc_qqp/mrpc/validation-00000-of-00001.parquet",
+   "bytes": 75678,
+   "sha256": "33c007dbf5bfa8463d87a13e6226df8c0fcf2596c2cd39d0f3bb79754e00f50f",
+   "rows": 408
+  },
+  {
+   "path": "raw/glue_mrpc_qqp/qqp/test-00000-of-00001.parquet",
+   "bytes": 36694152,
+   "sha256": "95d5d1efcfa3ff7e090565e98085770b3497aad8dbcf12996412b23d2fb669e8",
+   "rows": 390965
+  },
+  {
+   "path": "raw/glue_mrpc_qqp/qqp/train-00000-of-00001.parquet",
+   "bytes": 33558839,
+   "sha256": "4d6f02e643f7c36e9a4f7d4971a5ee9bd74063a319452fe6c87850c739774cd7",
+   "rows": 363846
+  },
+  {
+   "path": "raw/glue_mrpc_qqp/qqp/validation-00000-of-00001.parquet",
+   "bytes": 3729274,
+   "sha256": "efd86a539c412d74874ee451573d7bd142f56c47fe36de033b9f367d8bb0fa71",
+   "rows": 40430
+  }
+ ],
+ "total_bytes": 75015665
+}

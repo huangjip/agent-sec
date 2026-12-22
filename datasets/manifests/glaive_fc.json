@@ -1,0 +1,21 @@
+{
+ "dataset": "glaive_fc",
+ "source": "hf:glaiveai/glaive-function-calling-v2",
+ "revision": "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac",
+ "fetched_at": "2026-12-22T13:58:31Z",
+ "files": [
+  {
+   "path": "raw/glaive_fc/README.md",
+   "bytes": 106,
+   "sha256": "39c78f1f56b86fcd159cadeb8feda8a9333db6ef5ca0ce6830731ac3c666838e",
+   "rows": null
+  },
+  {
+   "path": "raw/glaive_fc/glaive-function-calling-v2.json",
+   "bytes": 271190065,
+   "sha256": "e9b5d671812b5ca2fbd7b625a37d5c99a19576c37252cdc806defe256aea6dad",
+   "rows": 112960
+  }
+ ],
+ "total_bytes": 271190171
+}

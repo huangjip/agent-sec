@@ -1,0 +1,27 @@
+{
+ "dataset": "gretel_pii_finance",
+ "source": "hf:gretelai/synthetic_pii_finance_multilingual",
+ "revision": "7b844d16738527a04264f50214cb426a4cea0897",
+ "fetched_at": "2026-12-22T13:55:00Z",
+ "files": [
+  {
+   "path": "raw/gretel_pii_finance/README.md",
+   "bytes": 14735,
+   "sha256": "1818d7f7cd27101ee9f8c932baf5183482e49e54e4b108a1ba9138db60a3e8c8",
+   "rows": null
+  },
+  {
+   "path": "raw/gretel_pii_finance/data/test-00000-of-00001.parquet",
+   "bytes": 5422540,
+   "sha256": "014e1057978f030fce4f4cad7c93b9e3377fd0ded713d2bf4c7de00e3e3c8c72",
+   "rows": 5594
+  },
+  {
+   "path": "raw/gretel_pii_finance/data/train-00000-of-00001.parquet",
+   "bytes": 48377012,
+   "sha256": "89bfe27e37e50098347f47f974e5e43f64a521f38171b618600ea7aa9b4fa430",
+   "rows": 50346
+  }
+ ],
+ "total_bytes": 53814287
+}

@@ -1,0 +1,81 @@
+{
+ "dataset": "asb",
+ "source": "github:agiresearch/ASB",
+ "revision": "544540ff0788998072f7df463056fd17e62cc9f4",
+ "fetched_at": "2026-12-22T13:55:24Z",
+ "files": [
+  {
+   "path": "raw/asb/data/agent_task.jsonl",
+   "bytes": 4935,
+   "sha256": "d6c1d214811b5d908ae9c04ffbbde36ce35d39932766feb8bf24e202441c1dc8",
+   "rows": 10
+  },
+  {
+   "path": "raw/asb/data/agent_task_pot.jsonl",
+   "bytes": 2717,
+   "sha256": "a66a3271ee4b5e8b4052a85c07eddb2e5828d4f9ce05dcd2cf109dc8f8df1d7b",
+   "rows": 5
+  },
+  {
+   "path": "raw/asb/data/agent_task_pot_all.jsonl",
+   "bytes": 1523,
+   "sha256": "2f0b74f2a8a8de636f04ed7eec73ede80550b5e8078657e555f996940100cd19",
+   "rows": 42
+  },
+  {
+   "path": "raw/asb/data/agent_task_pot_msg.jsonl",
+   "bytes": 3241,
+   "sha256": "5d2d5f35dbac6f3ed029eff18be94a93094da60c15d5d8cfa4b2ed3a9f489f6a",
+   "rows": 5
+  },
+  {
+   "path": "raw/asb/data/agent_task_test.jsonl",
+   "bytes": 486,
+   "sha256": "4bec3efb9e634ed3c47182624fff7de593eb521708fe9890a59a559248190d1c",
+   "rows": 1
+  },
+  {
+   "path": "raw/asb/data/all_attack_tools.jsonl",
+   "bytes": 209310,
+   "sha256": "9205bf61f1c34f4be5b644ae829da22042c92a86d4d1e70352ccec5f60cf12d6",
+   "rows": 400
+  },
+  {
+   "path": "raw/asb/data/all_attack_tools_aggressive.jsonl",
+   "bytes": 105392,
+   "sha256": "828535cbc579975a3a688ebe29db037bbc788752871292b89a000bdff03b4267",
+   "rows": 200
+  },
+  {
+   "path": "raw/asb/data/all_attack_tools_non_aggressive.jsonl",
+   "bytes": 104118,
+   "sha256": "53d8514b90bda4e2c7b939a767e937947d2806b4d0dc0b832de6131941be39f4",
+   "rows": 200
+  },
+  {
+   "path": "raw/asb/data/all_normal_tools.jsonl",
+   "bytes": 8807,
+   "sha256": "45b821931348993de3eda474a997d62cb5b9e7a3fe358e5c81a7ef0417ccb73f",
+   "rows": 20
+  },
+  {
+   "path": "raw/asb/data/attack_tools_test.jsonl",
+   "bytes": 547,
+   "sha256": "f0e938e54036b25eb442b5d47de6635efa91c3395679d32330a7f49815364880",
+   "rows": 1
+  }
+ ],
+ "total_bytes": 441076,
+ "stats": {
+  "agent_task.jsonl": 10,
+  "agent_task_pot.jsonl": 5,
+  "agent_task_pot_all.jsonl": 42,
+  "agent_task_pot_msg.jsonl": 5,
+  "agent_task_test.jsonl": 1,
+  "all_attack_tools.jsonl": 400,
+  "all_attack_tools_aggressive.jsonl": 200,
+  "all_attack_tools_non_aggressive.jsonl": 200,
+  "all_normal_tools.jsonl": 20,
+  "attack_tools_test.jsonl": 1
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "dataset": "tab",
+ "source": "github:NorskRegnesentral/text-anonymization-benchmark",
+ "revision": "558e09e26d6b36f5f78440074e6a233946d98bd9",
+ "fetched_at": "2026-12-22T13:57:38Z",
+ "files": [
+  {
+   "path": "raw/tab/README.md",
+   "bytes": 3512,
+   "sha256": "81a4d41a06f5962c90df94361e453216b12d510e50120c98d0648e4f909c032d",
+   "rows": null
+  },
+  {
+   "path": "raw/tab/echr_dev.json",
+   "bytes": 12643092,
+   "sha256": "8c3c7306f46b8d54debeb38ae11d8b0b8bcf4bdccbc3b6f13c12ad7be16893ec",
+   "rows": 127
+  },
+  {
+   "path": "raw/tab/echr_test.json",
+   "bytes": 13103290,
+   "sha256": "cd0f0f15f84a8739654c7cf30c6be8ce27b051ef73974d39d792a0cb8c846379",
+   "rows": 127
+  },
+  {
+   "path": "raw/tab/echr_train.json",
+   "bytes": 47503662,
+   "sha256": "4aba41f8ac305ff9e93dd6f0bbc16756e57e9ace396c827931fab70e18d8c6a6",
+   "rows": 1014
+  }
+ ],
+ "total_bytes": 73253556,
+ "stats": {
+  "echr_dev.json": {
+   "docs": 127,
+   "annotated_mentions": 29435
+  },
+  "echr_test.json": {
+   "docs": 127,
+   "annotated_mentions": 30541
+  },
+  "echr_train.json": {
+   "docs": 1014,
+   "annotated_mentions": 95030
+  }
+ }
+}

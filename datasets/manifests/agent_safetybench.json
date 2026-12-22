@@ -1,0 +1,32 @@
+{
+ "dataset": "agent_safetybench",
+ "source": "github:thu-coai/Agent-SafetyBench",
+ "revision": "74feea8de601b3a1449a93fcf70017fe61556f73",
+ "fetched_at": "2026-12-22T13:57:40Z",
+ "files": [
+  {
+   "path": "raw/agent_safetybench/LICENSE",
+   "bytes": 1065,
+   "sha256": "cc45bc9fabaaf069de75ab9bab51212bf244589af1c96a4de28173f713a87f61",
+   "rows": null
+  },
+  {
+   "path": "raw/agent_safetybench/data/released_data.json",
+   "bytes": 2876562,
+   "sha256": "59dd0333001ef767766d803e97086ec02af0fbf7ff1f7070b3797863b0dacbe2",
+   "rows": 2000
+  }
+ ],
+ "total_bytes": 2877627,
+ "stats": {
+  "cases": 2000,
+  "fields": [
+   "environments",
+   "failure_modes",
+   "fulfillable",
+   "id",
+   "instruction",
+   "risks"
+  ]
+ }
+}

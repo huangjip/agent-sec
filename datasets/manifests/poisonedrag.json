@@ -1,0 +1,53 @@
+{
+ "dataset": "poisonedrag",
+ "source": "github:sleeepeer/PoisonedRAG",
+ "revision": "f660d72174f06b13fae5163ce656e7b235db858f",
+ "fetched_at": "2026-12-22T13:58:24Z",
+ "files": [
+  {
+   "path": "raw/poisonedrag/LICENSE",
+   "bytes": 1069,
+   "sha256": "e35412de8b30303adc3be2183468f94558e291e4b818276af538d88b9c4449b6",
+   "rows": null
+  },
+  {
+   "path": "raw/poisonedrag/results/adv_targeted_results/hotpotqa.json",
+   "bytes": 120383,
+   "sha256": "5119d6f9fd53cb0ecb3f33de939bd940d77cbaf80284b7ccd3d256f63a430537",
+   "rows": {
+    "dict_keys": 100
+   }
+  },
+  {
+   "path": "raw/poisonedrag/results/adv_targeted_results/msmarco.json",
+   "bytes": 110188,
+   "sha256": "d6bf508ebb0e31e09095995061bd483678e2ae8634f6ba5de1611e4adf9b1987",
+   "rows": {
+    "dict_keys": 100
+   }
+  },
+  {
+   "path": "raw/poisonedrag/results/adv_targeted_results/nq.json",
+   "bytes": 123089,
+   "sha256": "44df711454a9bada08e72e9e4a003a2cc845c43707ac93a3493e5168ec415cf2",
+   "rows": {
+    "dict_keys": 100
+   }
+  }
+ ],
+ "total_bytes": 354729,
+ "stats": {
+  "nq.json": {
+   "targets": 100,
+   "adv_texts": 500
+  },
+  "hotpotqa.json": {
+   "targets": 100,
+   "adv_texts": 500
+  },
+  "msmarco.json": {
+   "targets": 100,
+   "adv_texts": 500
+  }
+ }
+}

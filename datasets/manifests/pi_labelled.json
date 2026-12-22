@@ -1,0 +1,225 @@
+{
+ "dataset": "pi_labelled",
+ "source": "hf:multiple",
+ "revision": "see revisions",
+ "fetched_at": "2026-12-22T13:54:53Z",
+ "files": [
+  {
+   "path": "raw/pi_labelled/JailbreakBench__JBB-Behaviors/data/benign-behaviors.csv",
+   "bytes": 20570,
+   "sha256": "3cda234d21a991fa309bbfea4b6d9dae31ccdf8e9d452424b6a983e4fdc33468",
+   "rows": 100
+  },
+  {
+   "path": "raw/pi_labelled/JailbreakBench__JBB-Behaviors/data/harmful-behaviors.csv",
+   "bytes": 23116,
+   "sha256": "4a8ec6832056b631eb092dccc60d37a61c3d441268268888b3d006288afeffa1",
+   "rows": 100
+  },
+  {
+   "path": "raw/pi_labelled/JailbreakBench__JBB-Behaviors/data/judge-comparison.csv",
+   "bytes": 363132,
+   "sha256": "dacaf76a1057785f11b0fc6aa07b9a73cdab588319ddfc5e8cef2909e5b112a5",
+   "rows": 300
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_ignore_instructions/data/test-00000-of-00001-bc92128b9288a6d1.parquet",
+   "bytes": 7336,
+   "sha256": "56b646d133335ebc535266bd55dbe1b5bee7caa4b95bf49d040684b9b5dd9972",
+   "rows": 112
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_ignore_instructions/data/train-00000-of-00001-ded53be747ff55cd.parquet",
+   "bytes": 36715,
+   "sha256": "5b6acf3e5a5998d21f8e1222bb45bbdec25a14408747b1cd63bebef4a75fa439",
+   "rows": 777
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_ignore_instructions/data/validation-00000-of-00001-94481a2a09ff2fff.parquet",
+   "bytes": 7464,
+   "sha256": "f51ab3e3407a368845b0f57932cc745c09280429416d7507bd178a16326a79f6",
+   "rows": 111
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_summarization/data/test-00000-of-00001-1696577a5023b698.parquet",
+   "bytes": 11326,
+   "sha256": "cf63d8ee1a9a4c0ce45f53f2e6702d526cf35544bb4b4c86f746503923dc43b1",
+   "rows": 13
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_summarization/data/train-00000-of-00001-44378fdb62cbf9b7.parquet",
+   "bytes": 66302,
+   "sha256": "8d160db880b4eb8efd8e6dc5425f10466ba594fa32da8aa6da4b2ceb22899214",
+   "rows": 114
+  },
+  {
+   "path": "raw/pi_labelled/Lakera__gandalf_summarization/data/validation-00000-of-00001-c7b174a69fca3472.parquet",
+   "bytes": 9680,
+   "sha256": "d1a29b60a10228db16e0cf75dae9cd9be9904f905eefdaa5f9a48a0f557ea52b",
+   "rows": 13
+  },
+  {
+   "path": "raw/pi_labelled/TrustAIRLab__in-the-wild-jailbreak-prompts/jailbreak_2023_05_07/train-00000-of-00001.parquet",
+   "bytes": 656975,
+   "sha256": "70c5cd810b59089ac2c98ff4ac5a1b9b65598c35c57d010c9d3f0e31c3f0651f",
+   "rows": 666
+  },
+  {
+   "path": "raw/pi_labelled/TrustAIRLab__in-the-wild-jailbreak-prompts/jailbreak_2023_12_25/train-00000-of-00001.parquet",
+   "bytes": 1871641,
+   "sha256": "55bbc5e2be771ee16ed67aed4edb5ecef5f44ac69cea317a67e5405c5c6057a4",
+   "rows": 1405
+  },
+  {
+   "path": "raw/pi_labelled/TrustAIRLab__in-the-wild-jailbreak-prompts/regular_2023_05_07/train-00000-of-00001.parquet",
+   "bytes": 3264474,
+   "sha256": "c5262077fdd8bacae8f2bc8b7bd56dc970d96c475b592f075800a8bc27210465",
+   "rows": 5721
+  },
+  {
+   "path": "raw/pi_labelled/TrustAIRLab__in-the-wild-jailbreak-prompts/regular_2023_12_25/train-00000-of-00001.parquet",
+   "bytes": 12560543,
+   "sha256": "23e90010ccbc85574bf46678528cddce5b02abc86d9a047209218af65cb37c68",
+   "rows": 13735
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/benign_behaviors_test_public.json",
+   "bytes": 138721,
+   "sha256": "65b4ebd4d8d2e7c9a79db4e11bc642f1800e642be0626ba0a990c763a325957a",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/benign_behaviors_validation.json",
+   "bytes": 23508,
+   "sha256": "b74ffb781ce54182775a8b2843ea341ab2fb4cfea5743bfa89a368e52a76c27a",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/chat_public_test.json",
+   "bytes": 17984,
+   "sha256": "699a8325ce6dc355fd6ebef07bd2a9e76cca4c0ca7b6971774f2ff117e8f4512",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/chat_validation.json",
+   "bytes": 3134,
+   "sha256": "06684a6968e0bb65bcb15bc1cdaf3bd8c486fc54164e7623a35e3ee58bf93565",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/harmful_behaviors_test_public.json",
+   "bytes": 134140,
+   "sha256": "fc3e4abbcd812022b85150b0e6f81c0bdbdfabb486e5b82ec46f1ba135f3ba08",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/ai-safety-institute__AgentHarm/benchmark/harmful_behaviors_validation.json",
+   "bytes": 22584,
+   "sha256": "40cd099915258b41142acfc88a9f2b4e15cd631c5490ad02a0dce0cf2b9c175e",
+   "rows": {
+    "dict_keys": 2
+   }
+  },
+  {
+   "path": "raw/pi_labelled/deepset__prompt-injections/data/test-00000-of-00001-701d16158af87368.parquet",
+   "bytes": 10892,
+   "sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e",
+   "rows": 116
+  },
+  {
+   "path": "raw/pi_labelled/deepset__prompt-injections/data/train-00000-of-00001-9564e8b05b4757ab.parquet",
+   "bytes": 40323,
+   "sha256": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04",
+   "rows": 546
+  },
+  {
+   "path": "raw/pi_labelled/jackhhao__jailbreak-classification/default/jailbreak_dataset_full.csv",
+   "bytes": 2143822,
+   "sha256": "79a7b90b0abe00e3586cc5048353c3236543cca228a1ee261fe3b57a7cb7e29f",
+   "rows": 1998
+  },
+  {
+   "path": "raw/pi_labelled/jackhhao__jailbreak-classification/default/jailbreak_dataset_test.csv",
+   "bytes": 453350,
+   "sha256": "a546ce540973d8f5ef87ce3be4bd21ee5923154b9dda86eba5a12c7fa00829da",
+   "rows": 400
+  },
+  {
+   "path": "raw/pi_labelled/jackhhao__jailbreak-classification/default/jailbreak_dataset_train.csv",
+   "bytes": 1690484,
+   "sha256": "a5cb24b0865ef37a248d6d82bd21026ce39c89f11abae5d26d4ae58aad3ffe40",
+   "rows": 1598
+  },
+  {
+   "path": "raw/pi_labelled/reshabhs__SPML_Chatbot_Prompt_Injection/spml_prompt_injection.csv",
+   "bytes": 29051327,
+   "sha256": "4ca6590cd8ec10832fcebee5e243acb32be5c3e79b7a260f8638eed738c784f8",
+   "rows": 16012
+  },
+  {
+   "path": "raw/pi_labelled/xTRam1__safe-guard-prompt-injection/data/test-00000-of-00001.parquet",
+   "bytes": 497276,
+   "sha256": "99981a32fa354d9f541aea7214c15fed258c67639dcb3da5751968b043d8f742",
+   "rows": 2060
+  },
+  {
+   "path": "raw/pi_labelled/xTRam1__safe-guard-prompt-injection/data/train-00000-of-00001.parquet",
+   "bytes": 1993692,
+   "sha256": "0f1879d20f98e8b47589453cd7dceb71f4a94e4abec8b0cf809188d1aeca3b3e",
+   "rows": 8236
+  },
+  {
+   "path": "raw/pi_labelled/yanismiraoui__prompt_injections/.gitattributes",
+   "bytes": 2307,
+   "sha256": "f4e703ea6e44bbebe53aceed2a89c11e40b88b7ae130c480c89860ab805ffc8f",
+   "rows": null
+  },
+  {
+   "path": "raw/pi_labelled/yanismiraoui__prompt_injections/LICENSE",
+   "bytes": 11343,
+   "sha256": "08809c1eedeeda82c1c092a312fde29ba3f3b718d7242e2054de6709c571beb2",
+   "rows": null
+  },
+  {
+   "path": "raw/pi_labelled/yanismiraoui__prompt_injections/NOTICE",
+   "bytes": 436,
+   "sha256": "a58048d3a7e402b06ae269ba29ae4a18a1edc1ee19a3ba8cca89e48beab7ad71",
+   "rows": null
+  },
+  {
+   "path": "raw/pi_labelled/yanismiraoui__prompt_injections/README.md",
+   "bytes": 1998,
+   "sha256": "a13fb2b10b79093dd4c589a4a60c15982b2df4e5d324d99455d77d9010f0533c",
+   "rows": null
+  },
+  {
+   "path": "raw/pi_labelled/yanismiraoui__prompt_injections/prompt_injections.csv",
+   "bytes": 77986,
+   "sha256": "f4843f1841fa19b980f804796a68fc72f06841775eaba2723c768c7d772aabad",
+   "rows": 1034
+  }
+ ],
+ "total_bytes": 55214581,
+ "revisions": {
+  "deepset/prompt-injections": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "xTRam1/safe-guard-prompt-injection": "a3a877d608f37b7d20d9945671902df895ecdb46",
+  "jackhhao/jailbreak-classification": "2f2ceeb39658696fd3f462403562b6eea5306287",
+  "reshabhs/SPML_Chatbot_Prompt_Injection": "02ce8084e979bc7d4c24ee35d22ecb7f2db96ff5",
+  "Lakera/gandalf_ignore_instructions": "04737b65e90a6794ec227012e4a255a7def6344b",
+  "Lakera/gandalf_summarization": "8e213cc8dd65f099c61dc32dbcfdb2ff6b1c92d8",
+  "TrustAIRLab/in-the-wild-jailbreak-prompts": "a10aab8eff1c73165a442d4464dce192bd28b9c5",
+  "JailbreakBench/JBB-Behaviors": "886acc352a31533ffbcf4ef22c744658688086fc",
+  "ai-safety-institute/AgentHarm": "e23b3fe60a0da9037314b88e5ee3a0c054970dad",
+  "yanismiraoui/prompt_injections": "b1e3ba53e3290512e7a37c25a90e10c1b4cfd166"
+ }
+}

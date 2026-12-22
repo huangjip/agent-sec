@@ -1,0 +1,93 @@
+{
+ "dataset": "ai4privacy_400k",
+ "source": "hf:ai4privacy/pii-masking-400k",
+ "revision": "414d0a3b5798a152588a0828f1c08a5787de10f4",
+ "fetched_at": "2026-12-22T13:56:50Z",
+ "files": [
+  {
+   "path": "raw/ai4privacy_400k/LICENSE",
+   "bytes": 2550,
+   "sha256": "c857a764846957053d4cc588e1b046d7dc798f9de2c5cf3815fe7fe064ba3157",
+   "rows": null
+  },
+  {
+   "path": "raw/ai4privacy_400k/README.md",
+   "bytes": 16885,
+   "sha256": "4bfec726d2adfe4aa0c2517ec841f82153224cee051cacab08afc46123e607f0",
+   "rows": null
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/1en.jsonl",
+   "bytes": 84782020,
+   "sha256": "def504a14cb0ab6811dce2e113b2793a221182c79d72688731ee301401ce76ac",
+   "rows": 68275
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/de.jsonl",
+   "bytes": 82696655,
+   "sha256": "3d94af1e726c8931cfc7d989673f2e94469091d6aad8e49230d2f4fe1dec401c",
+   "rows": 63891
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/es.jsonl",
+   "bytes": 42533706,
+   "sha256": "4c0fc0f5d6a2b27b8e1011bcf96b66c5ac292fbec211cca4eefb4889fecdba50",
+   "rows": 33196
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/fr.jsonl",
+   "bytes": 84066118,
+   "sha256": "95604d96a96c1890cf12b47440c371059f632fb1afcb551bdeaa723097e9c15e",
+   "rows": 64210
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/it.jsonl",
+   "bytes": 79150970,
+   "sha256": "a8fbf6f9be8cbf9c6f01f74e5c8d8d0c9d42eab6564de5cdc7f4a373a4956620",
+   "rows": 64821
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/train/nl.jsonl",
+   "bytes": 38387704,
+   "sha256": "4f44792455134abf506dd0cdd2a95f679b4841f1ed90a041e8406bf521937e19",
+   "rows": 31124
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/1en.jsonl",
+   "bytes": 21269852,
+   "sha256": "e77bf977fd8a8b722ff859abd46bf7d20fb46b596cc139e55df32ebee88fcb39",
+   "rows": 17046
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/de.jsonl",
+   "bytes": 20731969,
+   "sha256": "bedc773a1e0a479f3fb1e9a613709551cecc12a639fb45d15718d03dc19bd28b",
+   "rows": 15989
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/es.jsonl",
+   "bytes": 10716392,
+   "sha256": "64f1e079b3d1ac9958ccb60e074e0354f25ca54dc40bb7a7d710398fd3e69bb3",
+   "rows": 8327
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/fr.jsonl",
+   "bytes": 21071158,
+   "sha256": "df6bb8a1e1b13cf9c68d0ec339a2961bd9e78c31f3cc75233902a1db84ba6b4f",
+   "rows": 16039
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/it.jsonl",
+   "bytes": 19825025,
+   "sha256": "e4cd270f9f5b5ce0020ab96c5037fad70a18fc5d0ada29b06789701fcb8840a3",
+   "rows": 16186
+  },
+  {
+   "path": "raw/ai4privacy_400k/data/validation/nl.jsonl",
+   "bytes": 9665437,
+   "sha256": "444507e041a27c7ea2661d0bc5093f104c97468650fb2daf73be2351859bfede",
+   "rows": 7792
+  }
+ ],
+ "total_bytes": 514916441
+}
