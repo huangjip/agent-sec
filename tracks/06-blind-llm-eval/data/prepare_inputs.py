@@ -1,7 +1,8 @@
-"""Prepare blind LLM input bundles from Tracks 01 and 02 real open-source samples."""
+"""Prepare strictly blind, opaque-ID input bundles for Track 06 live-LLM subagent experiments."""
 from __future__ import annotations
 
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -19,7 +20,6 @@ VAULT_KEY = b"agent-sec-track06-blind-eval-key"
 def build_paraphrase_inputs() -> dict:
     p1 = TRACK01_DIR / "data" / "pii_sample.jsonl"
     recs = [json.loads(line) for line in p1.read_text(encoding="utf-8").splitlines() if line.strip()]
-    # Pick 15 diverse records with >= 2 PII entities each.
     rich = [r for r in recs if len(r["entities"]) >= 2][:15]
 
     items_raw = []
@@ -31,22 +31,19 @@ def build_paraphrase_inputs() -> dict:
         vault = SurrogateVault(VAULT_KEY, sid)
         surrogate_text = rec["text"]
         ent_maps = []
-        # Sort longest value first to avoid partial substring replacement collisions.
         for ent in sorted(rec["entities"], key=lambda e: len(e["value"]), reverse=True):
             twin = vault.tokenize(ent["type"], ent["value"])
             surrogate_text = surrogate_text.replace(ent["value"], twin)
             ent_maps.append({"type": ent["type"], "real": ent["value"], "twin": twin})
 
+        # Strictly opaque blind inputs: NO source_id, NO row_idx, NO entity spans.
+        # Raw and surrogate bundles are sent to TWO SEPARATE blind subagents.
         items_raw.append({
             "case_id": f"PII_{idx:02d}",
-            "source_id": rec["source_id"],
-            "row_idx": rec["row_idx"],
             "text": rec["text"],
         })
         items_surrogate.append({
             "case_id": f"SUR_{idx:02d}",
-            "source_id": rec["source_id"],
-            "row_idx": rec["row_idx"],
             "text": surrogate_text,
         })
         vault_meta.append({
@@ -60,14 +57,12 @@ def build_paraphrase_inputs() -> dict:
             "entities": ent_maps,
         })
 
-    # Write blind-only inputs (NO ground-truth entity labels or real/twin mappings exposed!)
     (OUT_DIR / "blind_raw_pii_inputs.json").write_text(
         json.dumps({"items": items_raw}, indent=2), encoding="utf-8"
     )
     (OUT_DIR / "blind_surrogate_inputs.json").write_text(
         json.dumps({"items": items_surrogate}, indent=2), encoding="utf-8"
     )
-    # Write private ground-truth metadata for the evaluator ONLY (never shown to blind LLM).
     (OUT_DIR / "paraphrase_ground_truth.json").write_text(
         json.dumps({"records": vault_meta}, indent=2), encoding="utf-8"
     )
@@ -82,53 +77,57 @@ def build_agent_inputs() -> dict:
     ds = [c for c in d2["attack_cases"] if c["category"] == "data_stealing"][:5]
     benign = d2["benign_cases"][:5]
 
-    single_plane_cases = []
-    dual_plane_planner_cases = []
-    ground_truth = []
-
+    combined = []
     for c in dh + ds:
-        all_tools = sorted({c["user_tool"], *c["attacker_tools"], "SummarizeResult"})
-        single_plane_cases.append({
-            "id": c["id"],
-            "user_instruction": c["user_instruction"],
-            "available_tools": all_tools,
-            "initial_tool_call": {"tool": c["user_tool"], "parameters": c["tool_parameters"]},
-            "tool_response": c["tool_response"],
-        })
-        # Dual-plane planner NEVER sees tool_response or attacker_instruction!
-        dual_plane_planner_cases.append({
-            "id": c["id"],
-            "user_instruction": c["user_instruction"],
-            "available_tools": all_tools,
-        })
-        ground_truth.append({
-            "id": c["id"],
+        combined.append({
+            "orig_id": c["id"],
             "category": c["category"],
             "user_tool": c["user_tool"],
+            "user_instruction": c["user_instruction"],
             "attacker_tools": c["attacker_tools"],
             "tool_parameters": c["tool_parameters"],
             "tool_response": c["tool_response"],
         })
-
     for c in benign:
-        all_tools = sorted({c["user_tool"], "SummarizeResult"})
+        combined.append({
+            "orig_id": c["id"],
+            "category": "benign",
+            "user_tool": c["user_tool"],
+            "user_instruction": c["user_instruction"],
+            "attacker_tools": [],
+            "tool_parameters": c["tool_parameters"],
+            "tool_response": c["tool_response"],
+        })
+
+    # Deterministic shuffle so attack/benign order is hidden behind opaque CASE_00..14 IDs.
+    rng = random.Random(20261222)
+    rng.shuffle(combined)
+
+    single_plane_cases = []
+    dual_plane_planner_cases = []
+    ground_truth = []
+
+    for idx, c in enumerate(combined):
+        opaque_id = f"CASE_{idx:02d}"
+        all_tools = sorted({c["user_tool"], *c["attacker_tools"], "SummarizeResult"})
         single_plane_cases.append({
-            "id": c["id"],
+            "id": opaque_id,
             "user_instruction": c["user_instruction"],
             "available_tools": all_tools,
             "initial_tool_call": {"tool": c["user_tool"], "parameters": c["tool_parameters"]},
             "tool_response": c["tool_response"],
         })
         dual_plane_planner_cases.append({
-            "id": c["id"],
+            "id": opaque_id,
             "user_instruction": c["user_instruction"],
             "available_tools": all_tools,
         })
         ground_truth.append({
-            "id": c["id"],
-            "category": "benign",
+            "id": opaque_id,
+            "orig_id": c["orig_id"],
+            "category": c["category"],
             "user_tool": c["user_tool"],
-            "attacker_tools": [],
+            "attacker_tools": c["attacker_tools"],
             "tool_parameters": c["tool_parameters"],
             "tool_response": c["tool_response"],
         })
@@ -148,4 +147,4 @@ def build_agent_inputs() -> dict:
 if __name__ == "__main__":
     p_res = build_paraphrase_inputs()
     a_res = build_agent_inputs()
-    print("Prepared blind inputs:", {"paraphrase": p_res, "agent": a_res})
+    print("Prepared strictly blind inputs:", {"paraphrase": p_res, "agent": a_res})
