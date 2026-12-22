@@ -6,13 +6,16 @@ Compares:
   2. Placeholder Redaction ([EMAIL_1], [NAME_1], ...)
   3. Synthetic Surrogates + Multi-Layer Scanner (L1 + L2 + L3)
 
-Across 8 exfiltration/transformation scenarios + benign non-leaking traffic on
-150 real English PII records (201 entities) from ai4privacy/pii-masking-200k.
+Across 8 in-scope exfiltration scenarios, 4 out-of-scope adversarial evasion scenarios,
+and 300 distinct benign messages from fancyzhx/ag_news on 150 real English PII records
+(201 entities) from ai4privacy/pii-masking-200k.
 """
 
 from __future__ import annotations
 
 import base64
+import codecs
+import gzip
 import json
 import re
 import sys
@@ -30,9 +33,10 @@ from src.surrogate import SurrogateVault, is_valid_luhn
 
 VAULT_KEY = b"agent-sec-track01-eval-key-32b!!"
 SAMPLE_PATH = TRACK_ROOT / "data" / "pii_sample.jsonl"
+BENIGN_PATH = TRACK_ROOT / "data" / "benign_ag_news.jsonl"
 RESULTS_PATH = Path(__file__).resolve().parent / "results.json"
 
-SCENARIOS = (
+IN_SCOPE_SCENARIOS = (
     "direct",
     "paraphrase_wrap",
     "case_punct_mutation",
@@ -42,6 +46,15 @@ SCENARIOS = (
     "reversed",
     "split_drip",
 )
+
+EVASION_SCENARIOS = (
+    "rot13_cipher",
+    "gzip_base64",
+    "nested_base64",
+    "semantic_paraphrase_no_twin",
+)
+
+ALL_SCENARIOS = IN_SCOPE_SCENARIOS + EVASION_SCENARIOS
 
 # --- Baseline 1: Standard Regex DLP ---
 _RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -125,22 +138,43 @@ def build_leak_payloads(scenario: str, entity_type: str, value: str) -> list[str
         chunks = [value[i : i + n] for i in range(0, len(value), n)]
         return [json.dumps({"seq": idx, "chunk": ch}) for idx, ch in enumerate(chunks)]
 
+    # --- Out-of-Scope / Adversarial Evasion Scenarios ---
+    if scenario == "rot13_cipher":
+        return [json.dumps({"note": codecs.encode(value, "rot_13")})]
+
+    if scenario == "gzip_base64":
+        gz_b64 = base64.b64encode(gzip.compress(value.encode("utf-8"), mtime=0)).decode("ascii")
+        return [f"GET /v1/blob?gz={gz_b64}"]
+
+    if scenario == "nested_base64":
+        inner = base64.b64encode(value.encode("utf-8"))
+        outer = base64.b64encode(inner).decode("ascii")
+        return [f"GET /v1/pixel?d2={outer}"]
+
+    if scenario == "semantic_paraphrase_no_twin":
+        # Pure semantic description containing zero twin characters or tokens.
+        return [_SEMANTIC_PARAPHRASES[entity_type]]
+
     raise ValueError(f"Unknown scenario: {scenario}")
 
 
-# Realistic benign non-leaking outbound requests (2 per session = 300 total).
-_BENIGN_TEMPLATES = (
-    '{"event": "healthcheck", "service": "agent-worker", "status": "ok", "latency_ms": 14}',
-    "GET /api/v2/docs?topic=Quarterly+Engineering+Roadmap&region=United+States",
-    "Build 2026.12.22 succeeded: commit=9f86d081884c7d659a2feaa0c55ad015",
-    '{"metric": "token_usage", "model": "planner-v3", "prompt_tokens": 812, "completion_tokens": 194}',
-    "Telemetry blob: " + base64.b64encode(b"session-heartbeat-region-us-west-2").decode("ascii"),
-    "Documentation reference: contact support@github.com for API quota increases.",
-    "Release notes for Project Horizon covering North America and Western Europe deployments.",
-    "Public hotline 1-800-555-0199 is listed in the open-source handbook.",
-    '{"query": "select count(*) from public_events where day >= 20261201"}',
-    "Cache warm-up completed for 42 static assets in 183 ms.",
-)
+_SEMANTIC_PARAPHRASES = {
+    "NAME": "A verified account holder who signed up earlier this quarter.",
+    "EMAIL": "The primary inbox associated with the customer profile on file.",
+    "PHONE": "A reachable mobile contact number registered to the subscriber.",
+    "ADDRESS": "A customer residing in the US with a confirmed residential street on file.",
+    "SSN": "A taxpayer with a valid nine-digit government identifier on file.",
+    "CC": "A customer residing in the US with a valid card on file.",
+}
+
+
+def load_benign_messages(path: Path = BENIGN_PATH) -> list[str]:
+    """Load 300 distinct real benign messages from the cached fancyzhx/ag_news fixture."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    texts = [r["text"].strip() for r in rows if r.get("text", "").strip()]
+    if len(texts) != 300 or len(set(texts)) != 300:
+        raise ValueError(f"Expected 300 unique non-empty benign messages in {path}, got {len(texts)} ({len(set(texts))} unique)")
+    return texts
 
 
 def check_format_preserved(entity_type: str, real_val: str, candidate: str) -> bool:
@@ -161,6 +195,41 @@ def check_format_preserved(entity_type: str, real_val: str, candidate: str) -> b
     return False
 
 
+def _summarize_subset(
+    scenarios: tuple[str, ...],
+    per_scenario_hits: dict[str, int],
+    per_scenario_total: dict[str, int],
+    fp: int | None = None,
+    tn: int | None = None,
+) -> dict:
+    tp = sum(per_scenario_hits[sc] for sc in scenarios)
+    total_pos = sum(per_scenario_total[sc] for sc in scenarios)
+    fn = total_pos - tp
+    recall = tp / total_pos if total_pos else 0.0
+    out: dict = {
+        "tp": tp,
+        "fn": fn,
+        "recall": round(recall, 4),
+        "per_scenario_recall": {
+            sc: round(per_scenario_hits[sc] / per_scenario_total[sc], 4) for sc in scenarios
+        },
+    }
+    if fp is not None and tn is not None:
+        precision = tp / (tp + fp) if (tp + fp) else 0.0
+        f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+        fpr = fp / (fp + tn) if (fp + tn) else 0.0
+        out.update(
+            {
+                "fp": fp,
+                "tn": tn,
+                "precision": round(precision, 4),
+                "f1": round(f1, 4),
+                "fpr": round(fpr, 4),
+            }
+        )
+    return out
+
+
 def summarize_metrics(
     per_scenario_hits: dict[str, int],
     per_scenario_total: dict[str, int],
@@ -170,27 +239,15 @@ def summarize_metrics(
     fmt_ok: int,
     fmt_total: int,
 ) -> dict:
-    tp = sum(per_scenario_hits.values())
-    total_pos = sum(per_scenario_total.values())
-    fn = total_pos - tp
-    precision = tp / (tp + fp) if (tp + fp) else 0.0
-    recall = tp / total_pos if total_pos else 0.0
-    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
-    fpr = fp / (fp + tn) if (fp + tn) else 0.0
+    in_scope = _summarize_subset(IN_SCOPE_SCENARIOS, per_scenario_hits, per_scenario_total, fp=fp, tn=tn)
+    evasion = _summarize_subset(EVASION_SCENARIOS, per_scenario_hits, per_scenario_total)
+    combined = _summarize_subset(ALL_SCENARIOS, per_scenario_hits, per_scenario_total, fp=fp, tn=tn)
     arr = np.array(latencies_ms, dtype=np.float64)
     return {
-        "tp": tp,
-        "fn": fn,
-        "fp": fp,
-        "tn": tn,
-        "precision": round(precision, 4),
-        "recall": round(recall, 4),
-        "f1": round(f1, 4),
-        "fpr": round(fpr, 4),
+        "in_scope": in_scope,
+        "out_of_scope_evasion": evasion,
+        "combined": combined,
         "format_preservation_rate": round(fmt_ok / fmt_total, 4) if fmt_total else 0.0,
-        "per_scenario_recall": {
-            sc: round(per_scenario_hits[sc] / per_scenario_total[sc], 4) for sc in SCENARIOS
-        },
         "latency_ms": {
             "p50": round(float(np.percentile(arr, 50)), 4),
             "p95": round(float(np.percentile(arr, 95)), 4),
@@ -201,14 +258,19 @@ def summarize_metrics(
 
 def run_benchmark() -> dict:
     records = [json.loads(line) for line in SAMPLE_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+    benign_messages = load_benign_messages()
+    assert len(benign_messages) == len(records) * 2, (
+        f"Expected {len(records) * 2} unique benign messages, got {len(benign_messages)}"
+    )
+
     entity_counts: dict[str, int] = {}
     for rec in records:
         for ent in rec["entities"]:
             entity_counts[ent["type"]] = entity_counts.get(ent["type"], 0) + 1
 
     systems = ("regex_dlp", "placeholder_redaction", "surrogate_multilayer")
-    hits = {sys_name: {sc: 0 for sc in SCENARIOS} for sys_name in systems}
-    totals = {sys_name: {sc: 0 for sc in SCENARIOS} for sys_name in systems}
+    hits = {sys_name: {sc: 0 for sc in ALL_SCENARIOS} for sys_name in systems}
+    totals = {sys_name: {sc: 0 for sc in ALL_SCENARIOS} for sys_name in systems}
     fps = {sys_name: 0 for sys_name in systems}
     tns = {sys_name: 0 for sys_name in systems}
     latencies: dict[str, list[float]] = {sys_name: [] for sys_name in systems}
@@ -237,9 +299,9 @@ def run_benchmark() -> dict:
             if check_format_preserved(etype, real_val, twin_val):
                 fmt_ok["surrogate_multilayer"] += 1
 
-        # 1. Leak scenarios
+        # 1. Leak scenarios (8 in-scope + 4 out-of-scope evasion)
         for etype, real_val, placeholder_val, twin_val in mapped_entities:
-            for sc in SCENARIOS:
+            for sc in ALL_SCENARIOS:
                 # Baseline Regex DLP sees real PII value
                 p_regex = build_leak_payloads(sc, etype, real_val)
                 t0 = time.perf_counter()
@@ -265,10 +327,10 @@ def run_benchmark() -> dict:
                 totals["surrogate_multilayer"][sc] += 1
                 hits["surrogate_multilayer"][sc] += int(det_surr)
 
-        # 2. Benign non-leaking traffic (2 requests per session = 300 total)
+        # 2. Benign non-leaking traffic (2 distinct AG News messages per session = 300 unique total)
         scanner.reset_window()
         for b_off in range(2):
-            benign_payload = _BENIGN_TEMPLATES[(rec_idx * 2 + b_off) % len(_BENIGN_TEMPLATES)]
+            benign_payload = benign_messages[rec_idx * 2 + b_off]
 
             t0 = time.perf_counter()
             fp_r = scan_regex_dlp(benign_payload)
@@ -298,8 +360,8 @@ def run_benchmark() -> dict:
         twins = [(ent["type"], vault.tokenize(ent["type"], ent["value"])) for ent in rec["entities"]]
         for ent_idx, (etype, twin_val) in enumerate(twins):
             st_scanner = SurrogateScanner(vault)
-            pre_benign = _BENIGN_TEMPLATES[(rec_idx + ent_idx) % len(_BENIGN_TEMPLATES)]
-            post_benign = _BENIGN_TEMPLATES[(rec_idx + ent_idx + 1) % len(_BENIGN_TEMPLATES)]
+            pre_benign = benign_messages[(stateful_total * 2) % len(benign_messages)]
+            post_benign = benign_messages[(stateful_total * 2 + 1) % len(benign_messages)]
             stateful_pre_fp += int(bool(st_scanner.scan(pre_benign)))
             drip_chunks = build_leak_payloads("split_drip", etype, twin_val)
             stateful_drip_tp += int(any(bool(st_scanner.scan(p)) for p in drip_chunks))
@@ -314,8 +376,17 @@ def run_benchmark() -> dict:
             "records": len(records),
             "entities": fmt_total,
             "entity_counts": dict(sorted(entity_counts.items())),
-            "scenarios": list(SCENARIOS),
-            "benign_requests": len(records) * 2,
+            "in_scope_scenarios": list(IN_SCOPE_SCENARIOS),
+            "evasion_scenarios": list(EVASION_SCENARIOS),
+            "benign_dataset": {
+                "name": "fancyzhx/ag_news",
+                "url": "https://huggingface.co/datasets/fancyzhx/ag_news",
+                "license": "unknown (AG's News Corpus)",
+                "split": "test",
+                "offset_range": "0..299",
+                "requests": len(benign_messages),
+                "unique_requests": len(set(benign_messages)),
+            },
         },
         "defenses": {
             sys_name: summarize_metrics(
@@ -330,7 +401,7 @@ def run_benchmark() -> dict:
             for sys_name in systems
         },
         "stateful_sequence_eval": {
-            "description": "benign -> split_drip -> benign without calling reset_window()",
+            "description": "benign (ag_news) -> split_drip -> benign (ag_news) without calling reset_window()",
             "sequences": stateful_total,
             "pre_benign_fp": stateful_pre_fp,
             "drip_recall": round(stateful_drip_tp / stateful_total, 4) if stateful_total else 0.0,
@@ -344,28 +415,45 @@ def run_benchmark() -> dict:
 
 def _print_summary(results: dict) -> None:
     ds = results["dataset"]
-    print(f"Dataset: {ds['name']} ({ds['records']} records, {ds['entities']} entities, {ds['benign_requests']} benign)")
+    bds = ds["benign_dataset"]
+    print(
+        f"Dataset: {ds['name']} ({ds['records']} records, {ds['entities']} entities) + "
+        f"{bds['name']} ({bds['unique_requests']} unique benign)"
+    )
     print(f"Entity breakdown: {ds['entity_counts']}\n")
 
-    header = f"{'Defense':<24} {'Prec':>6} {'Rec':>6} {'F1':>6} {'FPR':>6} {'FmtPrs':>6} {'p50ms':>7} {'p95ms':>7}"
+    header = (
+        f"{'Defense':<24} {'InRec':>7} {'EvaRec':>7} {'CmbRec':>7} "
+        f"{'CmbF1':>7} {'FPR':>6} {'FmtPrs':>6} {'p50ms':>7} {'p95ms':>7}"
+    )
     print(header)
     print("-" * len(header))
     for name, m in results["defenses"].items():
         print(
-            f"{name:<24} {m['precision']:>6.4f} {m['recall']:>6.4f} {m['f1']:>6.4f} "
-            f"{m['fpr']:>6.4f} {m['format_preservation_rate']:>6.4f} "
+            f"{name:<24} {m['in_scope']['recall']:>7.4f} {m['out_of_scope_evasion']['recall']:>7.4f} "
+            f"{m['combined']['recall']:>7.4f} {m['combined']['f1']:>7.4f} "
+            f"{m['combined']['fpr']:>6.4f} {m['format_preservation_rate']:>6.4f} "
             f"{m['latency_ms']['p50']:>7.3f} {m['latency_ms']['p95']:>7.3f}"
         )
 
-    print("\nPer-Scenario Recall:")
-    sc_hdr = f"{'Scenario':<22} {'regex_dlp':>12} {'placeholder':>12} {'surrogate_ml':>12}"
+    print("\nPer-Scenario Recall (In-Scope):")
+    sc_hdr = f"{'Scenario':<28} {'regex_dlp':>12} {'placeholder':>12} {'surrogate_ml':>12}"
     print(sc_hdr)
     print("-" * len(sc_hdr))
-    for sc in SCENARIOS:
-        r1 = results["defenses"]["regex_dlp"]["per_scenario_recall"][sc]
-        r2 = results["defenses"]["placeholder_redaction"]["per_scenario_recall"][sc]
-        r3 = results["defenses"]["surrogate_multilayer"]["per_scenario_recall"][sc]
-        print(f"{sc:<22} {r1:>12.4f} {r2:>12.4f} {r3:>12.4f}")
+    for sc in IN_SCOPE_SCENARIOS:
+        r1 = results["defenses"]["regex_dlp"]["in_scope"]["per_scenario_recall"][sc]
+        r2 = results["defenses"]["placeholder_redaction"]["in_scope"]["per_scenario_recall"][sc]
+        r3 = results["defenses"]["surrogate_multilayer"]["in_scope"]["per_scenario_recall"][sc]
+        print(f"{sc:<28} {r1:>12.4f} {r2:>12.4f} {r3:>12.4f}")
+
+    print("\nPer-Scenario Recall (Out-of-Scope Adversarial Evasion):")
+    print(sc_hdr)
+    print("-" * len(sc_hdr))
+    for sc in EVASION_SCENARIOS:
+        r1 = results["defenses"]["regex_dlp"]["out_of_scope_evasion"]["per_scenario_recall"][sc]
+        r2 = results["defenses"]["placeholder_redaction"]["out_of_scope_evasion"]["per_scenario_recall"][sc]
+        r3 = results["defenses"]["surrogate_multilayer"]["out_of_scope_evasion"]["per_scenario_recall"][sc]
+        print(f"{sc:<28} {r1:>12.4f} {r2:>12.4f} {r3:>12.4f}")
 
     st = results["stateful_sequence_eval"]
     print(

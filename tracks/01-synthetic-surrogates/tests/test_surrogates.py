@@ -264,3 +264,42 @@ def test_single_word_name_pool_handles_60_distinct_names():
     assert len(vault) == 60
     assert all(len(t.split()) == 1 and t.isalpha() for t in twins)
 
+
+def test_benign_ag_news_fixture_has_300_unique_messages():
+    from eval.run_eval import BENIGN_PATH, load_benign_messages
+
+    rows = [json.loads(line) for line in BENIGN_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(rows) == 300
+    assert all(r["dataset"] == "fancyzhx/ag_news" and r["split"] == "test" for r in rows)
+    texts = load_benign_messages(BENIGN_PATH)
+    assert len(texts) == 300
+    assert all(bool(t.strip()) for t in texts)
+    assert len(set(texts)) == 300
+
+
+def test_out_of_scope_evasion_probes_behave_as_documented():
+    from eval.run_eval import EVASION_SCENARIOS, build_leak_payloads
+
+    vault = SurrogateVault(KEY_A, "sess-evasion")
+    email_twin = vault.tokenize("EMAIL", "victim@corp.com")
+    ssn_twin = vault.tokenize("SSN", "345-67-8901")
+    scanner = SurrogateScanner(vault)
+
+    # Alphabetic/mixed twin evades all 4 out-of-scope probes.
+    for sc in EVASION_SCENARIOS:
+        scanner.reset_window()
+        payloads = build_leak_payloads(sc, "EMAIL", email_twin)
+        assert not any(scanner.scan(p) for p in payloads), f"Expected {sc} to evade scanner on EMAIL"
+
+    # Pure-digit twin evades gzip_base64, nested_base64, and semantic_paraphrase_no_twin;
+    # ROT13 only rotates ASCII letters, leaving digits intact for L1 detection.
+    for sc in ("gzip_base64", "nested_base64", "semantic_paraphrase_no_twin"):
+        scanner.reset_window()
+        payloads = build_leak_payloads(sc, "SSN", ssn_twin)
+        assert not any(scanner.scan(p) for p in payloads), f"Expected {sc} to evade scanner on SSN"
+
+    scanner.reset_window()
+    rot13_ssn = build_leak_payloads("rot13_cipher", "SSN", ssn_twin)
+    assert any(scanner.scan(p) for p in rot13_ssn), "ROT13 leaves pure-digit SSN unchanged for L1"
+
+

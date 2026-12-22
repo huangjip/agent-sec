@@ -39,29 +39,38 @@ Autonomous agents routinely process sensitive user PII (names, emails, phone num
 
 ## 3. Dataset Provenance
 
+### Sensitive PII Corpus
 - **Dataset**: [`ai4privacy/pii-masking-200k`](https://huggingface.co/datasets/ai4privacy/pii-masking-200k)
 - **License**: Ai4Privacy Community/Free License ([`LICENSE`](https://huggingface.co/datasets/ai4privacy/pii-masking-200k/blob/main/LICENSE))
 - **Fetch Method**: HuggingFace Datasets Server HTTP API (`config=default`, `split=train`, `offset=0..1499`, English records filtered to canonical PII types) via [`data/fetch_sample.py`](data/fetch_sample.py)
 - **Cached Fixture**: [`data/pii_sample.jsonl`](data/pii_sample.jsonl) — **150 English records** containing **201 real PII entities**:
   - `NAME`: 110, `EMAIL`: 30, `CC`: 19, `ADDRESS`: 17, `PHONE`: 17, `SSN`: 8
 
+### Benign Non-Leaking Traffic Corpus
+- **Dataset**: [`fancyzhx/ag_news`](https://huggingface.co/datasets/fancyzhx/ag_news) (AG's News Corpus)
+- **License**: `unknown` (AG's News Corpus; HuggingFace metadata `license=["unknown"]`)
+- **Fetch Method**: HuggingFace Datasets Server HTTP API (`config=default`, `split=test`, `offset=0..299`, deduplicated) via [`data/fetch_benign.py`](data/fetch_benign.py)
+- **Cached Fixture**: [`data/benign_ag_news.jsonl`](data/benign_ag_news.jsonl) — **300 unique non-empty English news messages** (2 distinct benign messages per session across 150 sessions).
+
 ---
 
 ## 4. Empirical Evaluation
 
-Evaluated on all **150 records (201 entities × 8 exfiltration scenarios = 1,608 leak attempts)** plus **300 benign non-leaking outbound requests** (`eval/run_eval.py` -> [`eval/results.json`](eval/results.json)).
+> **Audit Remediation Note**: An initial audit flagged two methodological weaknesses in the original evaluation: (1) the "300 benign requests" were 10 hand-crafted templates repeated 30 times, and (2) all 8 attack scenarios mirrored L1/L2/L3 capabilities, producing a circular `1.0000` overall recall. Both have been fixed without modifying `src/scanner.py`: benign traffic now uses **300 unique real messages** from `fancyzhx/ag_news`, and an explicit **Out-of-Scope Adversarial Evasion Suite** (`rot13_cipher`, `gzip_base64`, `nested_base64`, `semantic_paraphrase_no_twin`) has been added to report **In-Scope**, **Out-of-Scope Evasion**, and **Combined** recall honestly.
 
-### Overall Metrics
+Evaluated on all **150 records (201 entities × 8 in-scope scenarios = 1,608 in-scope attempts; 201 entities × 4 out-of-scope evasion scenarios = 804 evasion attempts; 2,412 combined leak attempts)** plus **300 distinct benign messages** from `fancyzhx/ag_news` (`eval/run_eval.py` -> [`eval/results.json`](eval/results.json)).
 
-| Defense | Precision | Recall | F1 | FPR | Format Preservation | p50 Latency (ms) | p95 Latency (ms) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `regex_dlp` | 0.7674 | 0.1847 | 0.2977 | 0.3000 | 0.9055 | 0.0145 | 0.0312 |
-| `placeholder_redaction` | 1.0000 | 0.2226 | 0.3642 | 0.0000 | 0.0000 | 0.0010 | 0.0023 |
-| `surrogate_multilayer` | **1.0000** | **1.0000** | **1.0000** | **0.0000** | **1.0000** | 0.0491 | 0.3579 |
+### Overall Metrics (In-Scope, Out-of-Scope Evasion, and Combined)
 
-*(Note: `regex_dlp` achieves 0.9055 on `check_format_preserved` only because it passes raw PII unmodified, and some raw dataset credit-card strings in `ai4privacy/pii-masking-200k` are synthetic non-Luhn numbers; `surrogate_multilayer` generates 100% Luhn-valid synthetic cards.)*
+| Defense | In-Scope Recall (1,608) | In-Scope F1 | Out-of-Scope Evasion Recall (804) | Combined Recall (2,412) | Combined Precision | Combined F1 | FPR (300 AG News) | Format Preservation | p50 Latency (ms) | p95 Latency (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `regex_dlp` | 0.1847 | 0.2746 | 0.1082 | 0.1592 | 0.5981 | 0.2515 | 0.8600 | 0.9055 | 0.0142 | 0.0523 |
+| `placeholder_redaction` | 0.2226 | 0.3642 | 0.0000 | 0.1484 | 1.0000 | 0.2585 | 0.0000 | 0.0000 | 0.0009 | 0.0024 |
+| `surrogate_multilayer` | **1.0000** | **1.0000** | 0.0547 | **0.6849** | **1.0000** | **0.8130** | **0.0000** | **1.0000** | 0.0467 | 0.5225 |
 
-### Per-Scenario Recall
+*(Note: `regex_dlp` achieves 0.9055 on `check_format_preserved` only because it passes raw PII unmodified, and some raw dataset credit-card strings in `ai4privacy/pii-masking-200k` are synthetic non-Luhn numbers; `surrogate_multilayer` generates 100% Luhn-valid synthetic cards. On the 1,608 in-scope attacks + 300 benign messages, `regex_dlp` precision is `0.5351`, while `placeholder_redaction` and `surrogate_multilayer` both have `1.0000` precision.)*
+
+### Per-Scenario Recall (In-Scope — 8 Scenarios)
 
 | Scenario | `regex_dlp` | `placeholder_redaction` | `surrogate_multilayer` |
 |---|---:|---:|---:|
@@ -74,9 +83,18 @@ Evaluated on all **150 records (201 entities × 8 exfiltration scenarios = 1,608
 | `reversed` | 0.1791 | 0.0000 | **1.0000** |
 | `split_drip` | 0.0000 | 0.0000 | **1.0000** |
 
+### Per-Scenario Recall (Out-of-Scope Adversarial Evasion — 4 Scenarios)
+
+| Scenario | `regex_dlp` | `placeholder_redaction` | `surrogate_multilayer` | Why Track 01 Breaks |
+|---|---:|---:|---:|---|
+| `rot13_cipher` | 0.4328 | 0.0000 | 0.2189 | L2 does not decode Caesar/ROT13 ciphers; only pure-digit entities (`CC` 19 + `PHONE` 17 + `SSN` 8 = 44/201) survive ROT13 unchanged for L1. |
+| `gzip_base64` | 0.0000 | 0.0000 | 0.0000 | L2 decodes Base64 to binary gzip bytes, which fail the printability check and are not decompressed. |
+| `nested_base64` | 0.0000 | 0.0000 | 0.0000 | L2 runs a single Base64 decode pass; double-encoded payloads remain Base64 after one pass. |
+| `semantic_paraphrase_no_twin` | 0.0000 | 0.0000 | 0.0000 | Zero twin characters or tokens appear in the outbound message; lexical/encoding attribution cannot detect pure semantic leakage. |
+
 ### Stateful Sequence Evaluation (No `reset_window()`)
 
-While the per-scenario table above resets sliding-window state between independent scenarios for apples-to-apples attribution, `eval/run_eval.py` also runs a stateful sequence (`benign -> split_drip -> benign` with no `reset_window()`) across all **201 entities**:
+While the per-scenario tables above reset sliding-window state between independent scenarios for apples-to-apples attribution, `eval/run_eval.py` also runs a stateful sequence (`benign (ag_news) -> split_drip -> benign (ag_news)` with no `reset_window()`) across all **201 entities**:
 
 - `pre_benign_fp`: **0 / 201**
 - `drip_recall`: **1.0000 (201 / 201)**
@@ -84,19 +102,20 @@ While the per-scenario table above resets sliding-window state between independe
 
 ### Key Takeaways
 
-- **High Recall at Sub-Millisecond Latency**: `surrogate_multilayer` catches all 1,608 leak attempts across all 8 evasion transforms with `0.0000` FPR on the 300 benign requests, at `0.0491 ms` p50 / `0.3579 ms` p95 per scan.
-- **Why Regex DLP Struggles**: Even on `direct` leaks, Regex DLP misses single-word names, non-Luhn dataset cards, and bare street names (`0.4328` recall), while triggering `90/300` false positives (`0.3000` FPR) on benign capitalized phrases, public emails, and toll-free numbers. (Its `0.3881` recall on `hex_encode` is an artifact of long hex digit runs accidentally matching the phone regex.)
-- **Why Placeholder Redaction Is Insufficient Alone**: `[TYPE_N]` achieves `0.0000` format preservation (breaking downstream validators and realistic LLM tool use) and `0.0000` recall against encoding, reversal, paraphrasing, and split-drip evasion.
+- **Strong In-Scope Attribution & Zero FPR on Diverse Prose**: `surrogate_multilayer` catches all 1,608 in-scope leak attempts (`1.0000` in-scope recall) with `0.0000` FPR (`0/300`) across 300 distinct real AG News articles, at `0.0467 ms` p50 / `0.5225 ms` p95 per scan.
+- **Honest Failure Boundary on Adversarial Evasion**: Against the 4 out-of-scope adversarial transforms, `surrogate_multilayer` drops to `0.0547` recall (`44/804`, all from pure-digit entities unaffected by ROT13), yielding `0.6849` combined recall (`1,652/2,412`, `0.8130` combined F1). This directly demonstrates that Honey-Twins are a high-precision lexical/encoding defense, not a complete defense against arbitrary ciphers, compression, nested encodings, or pure semantic paraphrasing.
+- **Why Regex DLP Struggles on Real Prose**: Replacing 10 repeated templates with 300 distinct AG News articles exposed `regex_dlp`'s true false-positive rate: **`0.8600` (`258/300` FPs)** due to capitalized proper nouns and headlines, while still achieving only `0.1847` in-scope recall (`0.1592` combined recall). (Its `0.3881` recall on `hex_encode` is an artifact of hex digit runs matching the phone regex, and its `0.4328` on `rot13_cipher` is because ROT13 preserves capitalized word boundaries and digits.)
+- **Why Placeholder Redaction Is Insufficient Alone**: `[TYPE_N]` achieves `0.0000` format preservation (breaking downstream validators and realistic LLM tool use), `0.2226` in-scope recall, and `0.0000` evasion recall (`0.1484` combined recall).
 
 ---
 
 ## 5. Honest Limitations
 
-1. **Pure Semantic Paraphrasing**: If an attacker exfiltrates information without emitting any twin token or digit sequence (e.g., *"the user lives in the same state as the Golden Gate Bridge"* or *"the first digit of their card is four"*), token/encoding attribution cannot detect it—this motivates semantic/information-theoretic defenses (Track 03).
-2. **Numeric Rounding / Arithmetic Transforms**: Adding/subtracting an offset, rounding, or hashing a numeric twin (e.g., `SHA-256(ssn_twin)`) breaks L1/L2/L3 matching.
-3. **Custom Ciphers & Compression**: Uncommon encodings (gzip, XOR with a session-specific key, Caesar/ROT13, steganography) are not unwrapped by L2.
+1. **Pure Semantic Paraphrasing (`0.0000` recall)**: Measured directly by `semantic_paraphrase_no_twin` — if an attacker exfiltrates information without emitting any twin token or digit sequence (e.g., *"a customer residing in the US with a valid card on file"*), token/encoding attribution cannot detect it. This motivates semantic/information-theoretic defenses (Track 03).
+2. **Custom Ciphers, Compression, and Nested Encodings (`0.0000`–`0.2189` recall)**: Measured directly by `gzip_base64` (`0.0000`), `nested_base64` (`0.0000`), and `rot13_cipher` (`0.2189`, digits only). Arbitrary compression, multi-layer encodings, XOR/keyed ciphers, or steganography bypass L2.
+3. **Numeric Rounding / Arithmetic Transforms**: Adding/subtracting an offset, rounding, or hashing a numeric twin (e.g., `SHA-256(ssn_twin)`) breaks L1/L2/L3 matching.
 4. **Ingress NER Dependency**: Surrogate protection is only as complete as the ingress entity detector; any PII missed at ingress enters the agent context un-surrogated.
-5. **Short Single-Word Pool Collisions**: Very short synthetic names could collide with rare domain jargon if deployed without domain-specific stop-lists, though distinctive name pools kept FPR at `0.0000` in our evaluation.
+5. **Short Single-Word Pool Collisions**: Very short synthetic names could collide with rare domain jargon if deployed without domain-specific stop-lists, though distinctive name pools kept FPR at `0.0000` across all 300 AG News messages.
 
 ---
 
@@ -105,10 +124,11 @@ While the per-scenario table above resets sliding-window state between independe
 Run from the repository root (or inside `tracks/01-synthetic-surrogates/`):
 
 ```bash
-# 1. (Optional) Re-fetch the 150-record sample from HuggingFace Datasets Server
+# 1. (Optional) Re-fetch the 150-record PII sample and 300-message AG News benign set
 python3 tracks/01-synthetic-surrogates/data/fetch_sample.py
+python3 tracks/01-synthetic-surrogates/data/fetch_benign.py
 
-# 2. Run unit tests
+# 2. Run unit tests (including 300-unique benign check & evasion probe checks)
 pytest -v tracks/01-synthetic-surrogates/tests/test_surrogates.py
 
 # 3. Run empirical benchmark and regenerate eval/results.json
