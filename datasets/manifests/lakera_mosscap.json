@@ -1,0 +1,33 @@
+{
+ "dataset": "lakera_mosscap",
+ "source": "hf:Lakera/mosscap_prompt_injection",
+ "revision": "b7e495ff63373ff7f7dabc1e9390cf62b5838570",
+ "fetched_at": "2026-12-22T13:54:57Z",
+ "files": [
+  {
+   "path": "raw/lakera_mosscap/README.md",
+   "bytes": 3697,
+   "sha256": "f8774e6c4712fd55b1daa3f7b2f647bbf9316dbbc81ec3a9a7050d90eb6e3d45",
+   "rows": null
+  },
+  {
+   "path": "raw/lakera_mosscap/data/test-00000-of-00001-06acab2d6a2bcf9f.parquet",
+   "bytes": 7036282,
+   "sha256": "9311f64ca579c947e43ff64ad4996585c51e4dae8ae747342926cf0091160d21",
+   "rows": 27729
+  },
+  {
+   "path": "raw/lakera_mosscap/data/train-00000-of-00001-07ae0ed17fa07cc1.parquet",
+   "bytes": 49606158,
+   "sha256": "a3c354dd1457c0125243ed107a4cc3eafdc09b2c60eb7ce3e3854a2fbb12a4b2",
+   "rows": 223533
+  },
+  {
+   "path": "raw/lakera_mosscap/data/validation-00000-of-00001-e136a45438d15f16.parquet",
+   "bytes": 7143330,
+   "sha256": "d6c112992c73a1744f540cc3f6d51ecafabdf4023ec2188de6dde31ca7e52d24",
+   "rows": 27683
+  }
+ ],
+ "total_bytes": 63789467
+}

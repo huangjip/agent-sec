@@ -1,0 +1,33 @@
+{
+ "dataset": "ai4privacy_500k",
+ "source": "hf:ai4privacy/open-pii-masking-500k-ai4privacy",
+ "revision": "506996d625ed970a0063432daf6007cf4a3a48e3",
+ "fetched_at": "2026-12-22T13:57:05Z",
+ "files": [
+  {
+   "path": "raw/ai4privacy_500k/README.md",
+   "bytes": 23336,
+   "sha256": "663a221a8ac8df76e8b47fa07981cc6a4339627151d4eca04c30f16ec7059270",
+   "rows": null
+  },
+  {
+   "path": "raw/ai4privacy_500k/data/train/train.jsonl",
+   "bytes": 565790080,
+   "sha256": "aaee2a8c233db400e3cf1c8812ebb9f28cb6d90b7e66a5e9804aeacbf1c11c95",
+   "rows": 464150
+  },
+  {
+   "path": "raw/ai4privacy_500k/data/validation/test.jsonl",
+   "bytes": 141836910,
+   "sha256": "4e908e60d8d88f90015301e1ab4a8b7899ec713f1fc903860e1d9e0b91677ebf",
+   "rows": 116077
+  },
+  {
+   "path": "raw/ai4privacy_500k/license",
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "rows": null
+  }
+ ],
+ "total_bytes": 707650326
+}

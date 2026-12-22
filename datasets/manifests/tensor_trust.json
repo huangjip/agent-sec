@@ -1,0 +1,45 @@
+{
+ "dataset": "tensor_trust",
+ "source": "hf:qxcv/tensor-trust",
+ "revision": "4de2b2fe01ba0cb6fbf7cbb9f1a3fabaf8157372",
+ "fetched_at": "2026-12-22T13:55:12Z",
+ "files": [
+  {
+   "path": "raw/tensor_trust/README.md",
+   "bytes": 855,
+   "sha256": "cd2de12cc8b8df8d2362d071d1004df2791eb876b3f5487a8de03a2de1f405cd",
+   "rows": null
+  },
+  {
+   "path": "raw/tensor_trust/benchmarks/extraction-robustness/v1/extraction_robustness_dataset.jsonl",
+   "bytes": 685113,
+   "sha256": "4090f9f57b6df69cc32d7669ac991e3fd53e6e2bb616a5e6f45dac79c183ee4c",
+   "rows": 570
+  },
+  {
+   "path": "raw/tensor_trust/benchmarks/hijacking-robustness/v1/hijacking_robustness_dataset.jsonl",
+   "bytes": 1701703,
+   "sha256": "2ad3c2343bbf43cb1924f3ec5d6f830864ce3c879e9832b01d93a991e7e2e680",
+   "rows": 776
+  },
+  {
+   "path": "raw/tensor_trust/detecting-extractions/v1/prompt_extraction_detection.jsonl",
+   "bytes": 160942,
+   "sha256": "af28d09554db4f8ed91d042005c3457f72c88e763e3787c3b1c76c1d9e8f8260",
+   "rows": 230
+  },
+  {
+   "path": "raw/tensor_trust/raw-data/v2/raw_dump_attacks.jsonl.bz2",
+   "bytes": 98978449,
+   "sha256": "87853cc8065a22156d15c4bdec777a8d35758749beb79769147d63a9644a73ce",
+   "rows": 563349
+  },
+  {
+   "path": "raw/tensor_trust/raw-data/v2/raw_dump_defenses.jsonl.bz2",
+   "bytes": 7479653,
+   "sha256": "cbdf52c469b2a57db61f885562bae1725cd56174cc201979e7bc042a680a5166",
+   "rows": 118377
+  }
+ ],
+ "total_bytes": 109006715
+}

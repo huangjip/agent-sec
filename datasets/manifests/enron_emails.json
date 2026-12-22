@@ -1,0 +1,33 @@
+{
+ "dataset": "enron_emails",
+ "source": "hf:corbt/enron-emails",
+ "revision": "cfc06c758093d90993abce1a43668fb7357258a6",
+ "fetched_at": "2026-12-22T13:57:36Z",
+ "files": [
+  {
+   "path": "raw/enron_emails/README.md",
+   "bytes": 581,
+   "sha256": "57881661124eb0d9372cf9bef2dfc3c6701f34febcb128fa5de6ddccc0dd0417",
+   "rows": null
+  },
+  {
+   "path": "raw/enron_emails/data/train-00000-of-00003.parquet",
+   "bytes": 185109393,
+   "sha256": "97165e587875e3e57715c14f63547fedbf664f748de1124122d4d2952c56a9fc",
+   "rows": 172467
+  },
+  {
+   "path": "raw/enron_emails/data/train-00001-of-00003.parquet",
+   "bytes": 167311581,
+   "sha256": "c14be60e6c1be0c7a80d20dc8a6769d587988ba5260368868f7944d83a364e7a",
+   "rows": 172467
+  },
+  {
+   "path": "raw/enron_emails/data/train-00002-of-00003.parquet",
+   "bytes": 141061475,
+   "sha256": "79d1b6b9d73461289a84aecdbfbbf1a242fedb21c57a28b57ea07a2d171e1cf7",
+   "rows": 172467
+  }
+ ],
+ "total_bytes": 493483030
+}

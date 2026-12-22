@@ -9,3 +9,6 @@ bin/
 *.out
 tmp/
 .cache/
+
+# Raw datasets live outside git ($AGENT_SEC_DATA)
+datasets/raw/
