@@ -36,7 +36,7 @@ Conventional AI agent architectures copy raw personal records (passports, tax re
 | **Binary-Search Oracle & Fine-Bucket Attack** | Malicious prompt issues adaptive range queries (`income > 250000`, `income > 125000`, ...), packs predicates with `&&`, or requests narrow `bucket(income, 10)` | Per-field entropy budget (`MaxEntropyBitsPerField`, default `3.0` bits) checked **atomically before evaluation**; `bucket(field, step)` charges exact domain-span entropy `max(1, log2(ceil((max-min)/step)))` using `Config.FieldDomains` (default `[0, 1e6]`), blocking `bucket(income, 10)` (~14.87 bits on `[0, 300000]`). |
 | **Over-Disclosure / Credential Forgery / Pre-Expiry Replay** | Verifier inspects unused claims; attacker appends forged disclosure, replays expired/wrong-key token, or replays an already-issued SD-JWT after lease revocation | Ed25519 signature + salted SHA-256 `_sd` digest membership check + duplicate/reserved claim rejection + expiry check + unique `jti`/`lease_id` revocation check (`VerifyPresentationWithRevocation` / `LeaseManager.VerifyPresentation`) returning `ErrTokenRevoked` before `exp`. |
 | **Compromised MCP Sink / Stolen Lease** | A third-party MCP server is compromised while holding active/pending leases or already-redeemed presentations | `ledger.BlastRadius(sink)` identifies all upstream assets and both redeemed and pending leases; `ledger.RevokeBlastRadius(...)` revokes every active lease, logs immutable `REVOKED_BY` edges, and invalidates already-issued lease presentations immediately. |
-| **Audit Log Tampering & Edge Deletion** | Attacker modifies historical query/metadata or deletes mid-chain/tail `REVOKED_BY` edges to un-revoke a lease | Every node and edge is content-addressed by SHA-256 and linked into a single strictly sequential append-only hash chain (`Seq 1..N`, `PrevHash`, committed `HeadHash` & `EntryCount`); `VerifyIntegrity()` and `ImportJSON()` detect any mutation, gap, or edge deletion and verify DAG acyclicity. |
+| **Audit Log Tampering & Edge Deletion** | Attacker modifies historical query/metadata or deletes mid-chain/tail `REVOKED_BY` edges to un-revoke a lease | Every node and edge is content-addressed by SHA-256 and linked into a single strictly sequential append-only hash chain (`Seq 1..N`, `PrevHash`, committed `HeadHash` & `EntryCount`); `VerifyIntegrity()` and `ImportJSON()` detect any mutation, gap, or edge deletion and verify DAG acyclicity (detecting tail truncation when an attacker can also rewrite `head_hash`/`entry_count` in an unsigned JSON snapshot requires comparing `HeadHash` against an externally pinned or signed checkpoint). |
 
 ## 4. Empirical Evaluation
 
@@ -64,17 +64,17 @@ All metrics below are generated reproducibly by `go run ./cmd/eval` and recorded
 
 | Operation | p50 Latency | p95 Latency |
 | :--- | :---: | :---: |
-| `ForwardTrace(assetID)` | `3.47 µs` | `5.45 µs` |
-| `BackwardTrace(sinkID)` | `63.64 µs` | `474.25 µs` |
-| `BlastRadius(sink)` | `65.55 µs` | `390.12 µs` |
-| `VerifyIntegrity()` (full hash chain + DAG re-hash + cycle check) | `1377.28 µs` (`1.38 ms`) | `2280.98 µs` (`2.28 ms`) |
+| `ForwardTrace(assetID)` | `3.60 µs` | `6.13 µs` |
+| `BackwardTrace(sinkID)` | `65.26 µs` | `509.10 µs` |
+| `BlastRadius(sink)` | `63.52 µs` | `357.97 µs` |
+| `VerifyIntegrity()` (full hash chain + DAG re-hash + cycle check) | `1409.95 µs` (`1.41 ms`) | `2396.82 µs` (`2.40 ms`) |
 
 ## 5. Honest Limitations & Scope Boundaries
 
 1. **Software-only enclave boundary**: `enclave.Enclave` enforces logical isolation in-process. Production deployments guarding against compromised host processes should run the enclave inside a separate OS privilege boundary or hardware TEE (e.g., Intel TDX / AMD SEV).
 2. **Per-field entropy budget without cross-field correlation modeling**: Capping each `(record, field)` at 3 bits stops direct binary-search oracles, but does not model mutual information across correlated fields (e.g., inferring income from zip code and occupation) or add differential privacy noise to `count(...)` aggregations.
 3. **No Key Binding JWT (`kb+jwt`)**: The SD-JWT implementation enforces RFC 9901 issuer signatures and salted SHA-256 selective disclosures, but omits holder Key Binding JWTs; possession is instead mediated by the enclave's `LeaseManager`.
-4. **In-memory ledger with JSON snapshots**: The ledger supports `ExportJSON` / `ImportJSON` with full hash re-verification, but does not yet persist to an append-only disk WAL or anchor root hashes to an external transparency log.
+4. **In-memory ledger with unsigned JSON snapshots**: The ledger supports `ExportJSON` / `ImportJSON` with full hash-chain re-verification, but does not yet persist to an append-only disk WAL or anchor `HeadHash` to an external transparency log. Detecting tail truncation (deleting trailing entries and rewriting both `head_hash` and `entry_count`) on an attacker-writable unsigned JSON snapshot therefore requires comparing `HeadHash` against an externally pinned or signed checkpoint.
 
 ## 6. Reproduction
 

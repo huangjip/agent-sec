@@ -284,6 +284,9 @@ func (c *Credential) PresentForLease(leaseID string, selectedClaims []string, le
 
 // VerifyPresentation verifies the Ed25519 signature, expiry, and salted SHA-256 digests
 // of every disclosed claim, rejecting any forged or tampered presentation.
+//
+// WARNING: VerifyPresentation does NOT check revocation status; callers enforcing lease
+// or token revocation must use LeaseManager.VerifyPresentation or VerifyPresentationWithRevocation.
 func VerifyPresentation(presentation string, pubKey ed25519.PublicKey, now time.Time) (VerifiedPresentation, error) {
 	return VerifyPresentationWithRevocation(presentation, pubKey, now, nil)
 }

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T17:00:14Z",
+  "generated_at": "2026-12-22T17:07:06Z",
   "total_workflows": 100,
   "workflow_breakdown": {
     "age_verification": 20,
@@ -44,20 +44,20 @@
     "total_edges": 461,
     "integrity_valid": true,
     "forward_trace": {
-      "p50_us": 3.47,
-      "p95_us": 5.45
+      "p50_us": 3.6,
+      "p95_us": 6.13
     },
     "backward_trace": {
-      "p50_us": 63.64,
-      "p95_us": 474.25
+      "p50_us": 65.26,
+      "p95_us": 509.1
     },
     "blast_radius": {
-      "p50_us": 65.55,
-      "p95_us": 390.12
+      "p50_us": 63.52,
+      "p95_us": 357.97
     },
     "verify_integrity": {
-      "p50_us": 1377.28,
-      "p95_us": 2280.98
+      "p50_us": 1409.95,
+      "p95_us": 2396.82
     }
   }
 }

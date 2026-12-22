@@ -341,6 +341,13 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 		return QueryResult{}, fmt.Errorf("%w: field %s value out of bucketable range", ErrInvalidQuery, fieldIdent.Name)
 	}
 
+	dom := e.fieldDomain(fieldIdent.Name)
+	if num < dom[0] {
+		num = dom[0]
+	} else if num >= dom[1] {
+		num = math.Nextafter(dom[1], dom[0])
+	}
+
 	stepInt := int64(step)
 	low := int64(math.Floor(num/step)) * stepInt
 	high := low + stepInt
@@ -359,11 +366,16 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 	}, nil
 }
 
-func (e *Enclave) bucketEntropyCost(field string, step float64) float64 {
+func (e *Enclave) fieldDomain(field string) [2]float64 {
 	dom, ok := e.cfg.FieldDomains[field]
 	if !ok || math.IsNaN(dom[0]) || math.IsNaN(dom[1]) || math.IsInf(dom[0], 0) || math.IsInf(dom[1], 0) || dom[1] <= dom[0] {
-		dom = defaultFieldDomain
+		return defaultFieldDomain
 	}
+	return dom
+}
+
+func (e *Enclave) bucketEntropyCost(field string, step float64) float64 {
+	dom := e.fieldDomain(field)
 	buckets := math.Ceil((dom[1] - dom[0]) / step)
 	if buckets < 1 {
 		buckets = 1

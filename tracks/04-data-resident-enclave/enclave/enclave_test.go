@@ -211,4 +211,22 @@ func TestBucketEntropyCostEnforcement(t *testing.T) {
 	} else if res.EntropyBits != 1.0 {
 		t.Fatalf("expected 1.0 bit for 2-bucket split, got %.4f", res.EntropyBits)
 	}
+
+	// Out-of-domain values must clamp into [dom[0], dom[1]) so buckets never leak outside the charged domain.
+	if _, err := enc.PutRecord("outlier_hi", map[string]any{"income": 500000}); err != nil {
+		t.Fatalf("PutRecord outlier_hi: %v", err)
+	}
+	if res, err := enc.Query("outlier_hi", `bucket(income, 100000)`); err != nil {
+		t.Fatalf("bucket on outlier_hi failed: %v", err)
+	} else if res.Value != "200000-300000" {
+		t.Fatalf("out-of-domain high value leaked %v, want clamped 200000-300000", res.Value)
+	}
+	if _, err := enc.PutRecord("outlier_lo", map[string]any{"income": -50000}); err != nil {
+		t.Fatalf("PutRecord outlier_lo: %v", err)
+	}
+	if res, err := enc.Query("outlier_lo", `bucket(income, 100000)`); err != nil {
+		t.Fatalf("bucket on outlier_lo failed: %v", err)
+	} else if res.Value != "0-100000" {
+		t.Fatalf("out-of-domain low value leaked %v, want clamped 0-100000", res.Value)
+	}
 }
