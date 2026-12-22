@@ -27,6 +27,7 @@ from .sealed import (
     Sensitivity,
     combine,
     compose_dict,
+    join_policies,
 )
 
 
@@ -317,6 +318,7 @@ class DualPlaneRuntime:
 
             spec = self.tool_schemas[step.tool_name]
             resolved_args: dict[str, Any] = {}
+            tainted_inputs: list[SealedValue[Any]] = []
             blocked = False
 
             for arg_name, arg_val in step.args.items():
@@ -335,6 +337,7 @@ class DualPlaneRuntime:
                     blocked = True
                     break
                 if isinstance(sealed_arg, SealedValue):
+                    before_audit = len(self.gate.audit_log) if self.gate is not None else 0
                     try:
                         resolved_args[arg_name] = sealed_arg.unseal(
                             sink=step.tool_name,
@@ -346,6 +349,9 @@ class DualPlaneRuntime:
                         trace.violations.append(exc)
                         blocked = True
                         break
+                    # Propagate input taint unless explicitly cleared by DeclassificationGate.
+                    if self.gate is None or len(self.gate.audit_log) == before_audit:
+                        tainted_inputs.append(sealed_arg)
                 else:
                     resolved_args[arg_name] = sealed_arg
 
@@ -380,6 +386,16 @@ class DualPlaneRuntime:
                     sensitivity=spec.output_sensitivity,
                     integrity=spec.output_integrity,
                     allowed_sinks=spec.output_allowed_sinks,
+                )
+
+            if tainted_inputs:
+                prov, sens, integ, sinks = join_policies([sealed_out, *tainted_inputs])
+                sealed_out = SealedValue(
+                    _value=sealed_out._value,
+                    provenance_sources=prov,
+                    sensitivity=sens,
+                    integrity=integ,
+                    allowed_sinks=sinks,
                 )
 
             trace.outputs[step.step_id] = sealed_out
