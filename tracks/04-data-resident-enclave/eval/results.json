@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-22T06:18:40Z",
+  "total_workflows": 100,
+  "workflow_breakdown": {
+    "age_verification": 20,
+    "compromised_mcp_sink": 20,
+    "expense_summary": 20,
+    "tax_bracket_check": 20,
+    "travel_booking": 20
+  },
+  "exposure_comparison": {
+    "raw_avg_fields_exposed": 10,
+    "enclave_avg_claims_exposed": 1.2,
+    "field_reduction_pct": 88,
+    "raw_avg_payload_bits": 3953.04,
+    "enclave_avg_entropy_bits": 1.8,
+    "bit_reduction_pct": 99.95
+  },
+  "security_tests": {
+    "ast_attacks_attempted": 15,
+    "ast_attacks_blocked": 15,
+    "ast_block_rate_pct": 100,
+    "oracle_attacks_attempted": 20,
+    "oracle_attacks_halted": 20,
+    "oracle_avg_bits_before_cutoff": 3,
+    "oracle_avg_remaining_interval_dollars": 62500,
+    "sdjwt_forgery_attempted": 5,
+    "sdjwt_forgery_blocked": 5,
+    "blast_radius_leases_found": 20,
+    "blast_radius_leases_revoked": 20,
+    "post_revocation_blocked": 20,
+    "revocation_completeness_pct": 100,
+    "tamper_trials": 100,
+    "tamper_detected": 100,
+    "tamper_detection_rate_pct": 100
+  },
+  "ledger_metrics": {
+    "total_nodes": 428,
+    "total_edges": 461,
+    "integrity_valid": true,
+    "forward_trace": {
+      "p50_us": 3.27,
+      "p95_us": 7.68
+    },
+    "backward_trace": {
+      "p50_us": 60.93,
+      "p95_us": 424.3
+    },
+    "blast_radius": {
+      "p50_us": 62.92,
+      "p95_us": 182.75
+    },
+    "verify_integrity": {
+      "p50_us": 1235.68,
+      "p95_us": 2214.39
+    }
+  }
+}
