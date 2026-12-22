@@ -12,6 +12,6 @@
 - [x] **Track 03 (`tracks/03-counterfactual-qif/`)**: Counterfactual PMI semantic attribution + QIF channel-capacity & privacy-budget engine + paraphrasing & covert-channel benchmark + `WRITEUP.md` -> Review -> Approve -> Merge PR #2 (`86bc281`) -> Cleanup
 - [x] **Track 04 (`tracks/04-data-resident-enclave/`)**: Go Data-Resident Compute Enclave (AST-checked pushdown) + Ed25519 Selective Disclosure (SD-JWT) & Revocable Leases + Content-Addressed Provenance DAG Ledger + benchmark + `WRITEUP.md` -> Review -> Approve -> Merge PR #1 (`0ea8d84`) -> Cleanup
 
-## Milestone 2: Unified Cross-Track Evaluation & Architecture Synthesis
-- [ ] **Track 05 (`tracks/05-unified-eval/`)**: Unified end-to-end comparative benchmark across all 4 paradigms + combined defense-in-depth stack + root `ARCHITECTURE.md` + updated `README.md` -> Review -> Approve -> Merge PR -> Cleanup
-- [ ] Final repo cleanliness check (`git status`, no leftover worktrees/branches, all tests passing on `main`)
+## Milestone 2: Unified Cross-Track Evaluation & Architecture Synthesis (Complete)
+- [x] **Track 05 (`tracks/05-unified-eval/`)**: Unified end-to-end comparative benchmark across all 4 paradigms + combined defense-in-depth stack + root `ARCHITECTURE.md` + updated `README.md` -> Review -> Approve (`ff89ca3`) -> Merge PR #5 (`09e3294`) -> Cleanup
+- [x] Final repo cleanliness check (`git status`, no leftover worktrees/branches, all tests passing on `main`)

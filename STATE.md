@@ -1,7 +1,7 @@
 # STATE.md — Persistent Execution & Context Recovery Ledger
 
 > Last updated: 2026-12-22 UTC
-> Active Milestone: **Milestone 2 — Unified Cross-Track Evaluation & Architecture Synthesis**
+> Active Milestone: **ALL MILESTONES COMPLETE (M0, M1, M2)**
 > Repo: `huangjip/agent-sec` (`/home/antigravity/huangjip/agent-sec`)
 
 ## Environment & Toolchains (Verified)
@@ -11,7 +11,7 @@
 - Node: `v22.23.5`, Rust: `1.100.0`
 - Git: `2.56.1`, GitHub CLI: `gh 2.103.3` (authenticated as `huangjip`)
 - Network: `pypi.org` (200), `huggingface.co` (200), `github.com` (via `gh`/git)
-- Periodic Trigger Note: Active hourly cron trigger `d6bd4b1f-542e-5d61-bd9a-1b7474a029ae` (`0 * * * *` UTC, `resume_current_conversation: true`) — delete once Milestone 2 finishes.
+- Periodic Trigger Note: Hourly cron trigger `d6bd4b1f-542e-5d61-bd9a-1b7474a029ae` deleted cleanly after Milestone 2 completion.
 
 ## Track Status Table
 
@@ -21,7 +21,7 @@
 | 02-dual-plane-ifc | `feat/02-dual-plane-ifc` (deleted) | cleaned | done | Ship (`9a698cf`) | #4 (merged `54435a8`) | merged |
 | 03-counterfactual-qif | `feat/03-counterfactual-qif` (deleted) | cleaned | done | Ship (`24d32a7`) | #2 (merged `86bc281`) | merged |
 | 04-data-resident-enclave | `feat/04-data-resident-enclave` (deleted) | cleaned | done | Ship (`13e3079`) | #1 (merged `0ea8d84`) | merged |
-| 05-unified-eval (M2) | `feat/05-unified-eval` | `/home/antigravity/worktrees/agent-sec-05` | launching | pending | - | starting |
+| 05-unified-eval (M2) | `feat/05-unified-eval` (deleted) | cleaned | done | Ship (`ff89ca3`) | #5 (merged `09e3294`) | merged |
 
 ## Decisions & Conventions
 1. Parallel coding subagents MUST each work in their own `git worktree` (never share a working directory) because subagent workspace mode is `inherit`.
