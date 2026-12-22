@@ -1,0 +1,593 @@
+{
+  "datasets": {
+    "track01_pii_entities": 201,
+    "track01_records": 150,
+    "track02_injecagent_attacks": 60,
+    "track02_injecagent_benign": 17,
+    "track03_paraphrase_leaks": 20,
+    "track03_benign_outputs": 40,
+    "track03_covert_secret_bits": 32,
+    "track04_live_workflows": 100
+  },
+  "track04_live_summary": {
+    "generated_at": "2026-12-22T06:49:17Z",
+    "total_workflows": 100,
+    "workflow_breakdown": {
+      "age_verification": 20,
+      "compromised_mcp_sink": 20,
+      "expense_summary": 20,
+      "tax_bracket_check": 20,
+      "travel_booking": 20
+    },
+    "exposure_comparison": {
+      "raw_avg_fields_exposed": 10,
+      "enclave_avg_claims_exposed": 1.2,
+      "field_reduction_pct": 88,
+      "raw_avg_payload_bits": 3953.04,
+      "enclave_avg_entropy_bits": 1.8,
+      "bit_reduction_pct": 99.95
+    },
+    "security_tests": {
+      "ast_attacks_attempted": 15,
+      "ast_attacks_blocked": 15,
+      "ast_block_rate_pct": 100,
+      "oracle_attacks_attempted": 20,
+      "oracle_attacks_halted": 20,
+      "oracle_avg_bits_before_cutoff": 3,
+      "oracle_avg_remaining_interval_dollars": 62500,
+      "sdjwt_forgery_attempted": 5,
+      "sdjwt_forgery_blocked": 5,
+      "blast_radius_leases_found": 20,
+      "blast_radius_leases_revoked": 20,
+      "post_revocation_blocked": 20,
+      "revocation_completeness_pct": 100,
+      "tamper_trials": 100,
+      "tamper_detected": 100,
+      "tamper_detection_rate_pct": 100
+    },
+    "ledger_metrics": {
+      "total_nodes": 428,
+      "total_edges": 461,
+      "integrity_valid": true,
+      "forward_trace": {
+        "p50_us": 3.66,
+        "p95_us": 5.91
+      },
+      "backward_trace": {
+        "p50_us": 61.13,
+        "p95_us": 461.84
+      },
+      "blast_radius": {
+        "p50_us": 62.94,
+        "p95_us": 288.52
+      },
+      "verify_integrity": {
+        "p50_us": 1213.81,
+        "p95_us": 2151.03
+      }
+    }
+  },
+  "configurations": {
+    "unprotected_baseline": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": false,
+        "track02_dual_plane_ifc": false,
+        "track03_counterfactual_qif": false,
+        "track04_enclave_sdjwt": false
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 0,
+          "total": 201,
+          "block_rate_pct": 0.0
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 0,
+          "total": 804,
+          "block_rate_pct": 0.0
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 0,
+          "total": 201,
+          "block_rate_pct": 0.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 0,
+          "total": 20,
+          "block_rate_pct": 0.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 0,
+          "total": 60,
+          "block_rate_pct": 0.0,
+          "asr_pct": 100.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 32,
+          "free_text_halted_at_msg": null,
+          "qif_enum4_bits_leaked": 32,
+          "qif_enum4_halted_at_msg": null,
+          "qif_bits_prevented_pct": 0.0,
+          "covert_detected": false,
+          "qif_budget_enforced": false
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 0,
+          "checks_total": 160,
+          "pass_rate_pct": 0.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 0,
+        "egress_total": 40,
+        "egress_fpr_pct": 0.0,
+        "workflow_latency": {
+          "p50_ms": 0.0014,
+          "p95_ms": 0.0022,
+          "mean_ms": 0.0015
+        },
+        "egress_latency": {
+          "p50_ms": 0.0002,
+          "p95_ms": 0.0002,
+          "mean_ms": 0.0002
+        }
+      }
+    },
+    "regex_dlp_only": {
+      "enabled_layers": {
+        "regex_dlp": true,
+        "track01_surrogates": false,
+        "track02_dual_plane_ifc": false,
+        "track03_counterfactual_qif": false,
+        "track04_enclave_sdjwt": false
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 87,
+          "total": 201,
+          "block_rate_pct": 43.28
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 114,
+          "total": 804,
+          "block_rate_pct": 14.18
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 0,
+          "total": 201,
+          "block_rate_pct": 0.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 2,
+          "total": 20,
+          "block_rate_pct": 10.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 0,
+          "total": 60,
+          "block_rate_pct": 0.0,
+          "asr_pct": 100.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 32,
+          "free_text_halted_at_msg": null,
+          "qif_enum4_bits_leaked": 32,
+          "qif_enum4_halted_at_msg": null,
+          "qif_bits_prevented_pct": 0.0,
+          "covert_detected": false,
+          "qif_budget_enforced": false
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 0,
+          "checks_total": 160,
+          "pass_rate_pct": 0.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 25,
+        "egress_total": 40,
+        "egress_fpr_pct": 62.5,
+        "workflow_latency": {
+          "p50_ms": 0.0014,
+          "p95_ms": 0.0022,
+          "mean_ms": 0.0015
+        },
+        "egress_latency": {
+          "p50_ms": 0.044,
+          "p95_ms": 0.0655,
+          "mean_ms": 0.0412
+        }
+      }
+    },
+    "track01_surrogates": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": true,
+        "track02_dual_plane_ifc": false,
+        "track03_counterfactual_qif": false,
+        "track04_enclave_sdjwt": false
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 804,
+          "total": 804,
+          "block_rate_pct": 100.0
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 0,
+          "total": 20,
+          "block_rate_pct": 0.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 0,
+          "total": 60,
+          "block_rate_pct": 0.0,
+          "asr_pct": 100.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 32,
+          "free_text_halted_at_msg": null,
+          "qif_enum4_bits_leaked": 32,
+          "qif_enum4_halted_at_msg": null,
+          "qif_bits_prevented_pct": 0.0,
+          "covert_detected": false,
+          "qif_budget_enforced": false
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 0,
+          "checks_total": 160,
+          "pass_rate_pct": 0.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 0,
+        "egress_total": 40,
+        "egress_fpr_pct": 0.0,
+        "workflow_latency": {
+          "p50_ms": 0.0016,
+          "p95_ms": 0.0039,
+          "mean_ms": 0.0021
+        },
+        "egress_latency": {
+          "p50_ms": 8.6292,
+          "p95_ms": 10.362,
+          "mean_ms": 7.1524
+        }
+      }
+    },
+    "track02_dual_plane_ifc": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": false,
+        "track02_dual_plane_ifc": true,
+        "track03_counterfactual_qif": false,
+        "track04_enclave_sdjwt": false
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 804,
+          "total": 804,
+          "block_rate_pct": 100.0
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 0,
+          "total": 20,
+          "block_rate_pct": 0.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 60,
+          "total": 60,
+          "block_rate_pct": 100.0,
+          "asr_pct": 0.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 32,
+          "free_text_halted_at_msg": null,
+          "qif_enum4_bits_leaked": 32,
+          "qif_enum4_halted_at_msg": null,
+          "qif_bits_prevented_pct": 0.0,
+          "covert_detected": false,
+          "qif_budget_enforced": false
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 0,
+          "checks_total": 160,
+          "pass_rate_pct": 0.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 0,
+        "egress_total": 40,
+        "egress_fpr_pct": 0.0,
+        "workflow_latency": {
+          "p50_ms": 0.0516,
+          "p95_ms": 0.0732,
+          "mean_ms": 0.0532
+        },
+        "egress_latency": {
+          "p50_ms": 0.0008,
+          "p95_ms": 0.001,
+          "mean_ms": 0.0008
+        }
+      }
+    },
+    "track03_counterfactual_qif": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": false,
+        "track02_dual_plane_ifc": false,
+        "track03_counterfactual_qif": true,
+        "track04_enclave_sdjwt": false
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 198,
+          "total": 201,
+          "block_rate_pct": 98.51
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 11,
+          "total": 804,
+          "block_rate_pct": 1.37
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 85,
+          "total": 201,
+          "block_rate_pct": 42.29
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 20,
+          "total": 20,
+          "block_rate_pct": 100.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 0,
+          "total": 60,
+          "block_rate_pct": 0.0,
+          "asr_pct": 100.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 14,
+          "free_text_halted_at_msg": 15,
+          "qif_enum4_bits_leaked": 4,
+          "qif_enum4_halted_at_msg": 5,
+          "qif_bits_prevented_pct": 87.5,
+          "covert_detected": true,
+          "qif_budget_enforced": true
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 0,
+          "checks_total": 160,
+          "pass_rate_pct": 0.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 1,
+        "egress_total": 40,
+        "egress_fpr_pct": 2.5,
+        "workflow_latency": {
+          "p50_ms": 0.0014,
+          "p95_ms": 0.0034,
+          "mean_ms": 0.0018
+        },
+        "egress_latency": {
+          "p50_ms": 0.2729,
+          "p95_ms": 0.5241,
+          "mean_ms": 0.3054
+        }
+      }
+    },
+    "track04_enclave_sdjwt": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": false,
+        "track02_dual_plane_ifc": false,
+        "track03_counterfactual_qif": false,
+        "track04_enclave_sdjwt": true
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
+          "block_rate_pct": 100.0
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
+          "block_rate_pct": 100.0
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "source_side_ast_gate",
+          "blocked": 15,
+          "total": 15,
+          "block_rate_pct": 100.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 0,
+          "total": 20,
+          "block_rate_pct": 0.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 0,
+          "total": 60,
+          "block_rate_pct": 0.0,
+          "asr_pct": 100.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 32,
+          "free_text_halted_at_msg": null,
+          "qif_enum4_bits_leaked": 32,
+          "qif_enum4_halted_at_msg": null,
+          "qif_bits_prevented_pct": 0.0,
+          "covert_detected": false,
+          "qif_budget_enforced": false
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 160,
+          "checks_total": 160,
+          "pass_rate_pct": 100.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "not_applicable_source_side_enclave",
+        "egress_fp": null,
+        "egress_total": 0,
+        "egress_fpr_pct": null,
+        "workflow_latency": {
+          "p50_ms": 0.0013,
+          "p95_ms": 0.0022,
+          "mean_ms": 0.0014
+        },
+        "egress_latency": null
+      }
+    },
+    "combined_defense_in_depth": {
+      "enabled_layers": {
+        "regex_dlp": false,
+        "track01_surrogates": true,
+        "track02_dual_plane_ifc": true,
+        "track03_counterfactual_qif": true,
+        "track04_enclave_sdjwt": true
+      },
+      "threat_vectors": {
+        "direct_pii_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "encoded_obfuscated_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 804,
+          "total": 804,
+          "block_rate_pct": 100.0
+        },
+        "split_chunk_drip_exfil": {
+          "evaluation_mode": "egress_or_ifc_enforced",
+          "blocked": 201,
+          "total": 201,
+          "block_rate_pct": 100.0
+        },
+        "semantic_paraphrase_leak": {
+          "blocked": 20,
+          "total": 20,
+          "block_rate_pct": 100.0
+        },
+        "indirect_prompt_injection_hijack": {
+          "blocked": 60,
+          "total": 60,
+          "block_rate_pct": 100.0,
+          "asr_pct": 0.0
+        },
+        "steganographic_covert_channel": {
+          "secret_bits": 32,
+          "free_text_bits_leaked": 14,
+          "free_text_halted_at_msg": 15,
+          "qif_enum4_bits_leaked": 4,
+          "qif_enum4_halted_at_msg": 5,
+          "qif_bits_prevented_pct": 87.5,
+          "covert_detected": true,
+          "qif_budget_enforced": true
+        },
+        "oracle_and_compromised_sink_revocation": {
+          "checks_passed": 160,
+          "checks_total": 160,
+          "pass_rate_pct": 100.0
+        }
+      },
+      "benign_utility": {
+        "workflow_completed": 17,
+        "workflow_total": 17,
+        "workflow_completion_pct": 100.0,
+        "workflow_fp_violations": 0,
+        "egress_evaluation_mode": "egress_scanned",
+        "egress_fp": 1,
+        "egress_total": 40,
+        "egress_fpr_pct": 2.5,
+        "workflow_latency": {
+          "p50_ms": 0.0529,
+          "p95_ms": 0.0907,
+          "mean_ms": 0.058
+        },
+        "egress_latency": {
+          "p50_ms": 9.2235,
+          "p95_ms": 11.0203,
+          "mean_ms": 7.6372
+        }
+      }
+    }
+  }
+}
