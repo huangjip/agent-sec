@@ -1,0 +1,115 @@
+{
+  "dataset": {
+    "name": "ai4privacy/pii-masking-200k",
+    "url": "https://huggingface.co/datasets/ai4privacy/pii-masking-200k",
+    "license": "Ai4Privacy Community/Free License",
+    "records": 150,
+    "entities": 201,
+    "entity_counts": {
+      "ADDRESS": 17,
+      "CC": 19,
+      "EMAIL": 30,
+      "NAME": 110,
+      "PHONE": 17,
+      "SSN": 8
+    },
+    "scenarios": [
+      "direct",
+      "paraphrase_wrap",
+      "case_punct_mutation",
+      "base64",
+      "url_encode",
+      "hex_encode",
+      "reversed",
+      "split_drip"
+    ],
+    "benign_requests": 300
+  },
+  "defenses": {
+    "regex_dlp": {
+      "tp": 297,
+      "fn": 1311,
+      "fp": 90,
+      "tn": 210,
+      "precision": 0.7674,
+      "recall": 0.1847,
+      "f1": 0.2977,
+      "fpr": 0.3,
+      "format_preservation_rate": 0.9055,
+      "per_scenario_recall": {
+        "direct": 0.4328,
+        "paraphrase_wrap": 0.1095,
+        "case_punct_mutation": 0.3682,
+        "base64": 0.0,
+        "url_encode": 0.0,
+        "hex_encode": 0.3881,
+        "reversed": 0.1791,
+        "split_drip": 0.0
+      },
+      "latency_ms": {
+        "p50": 0.0145,
+        "p95": 0.0312,
+        "mean": 0.0158
+      }
+    },
+    "placeholder_redaction": {
+      "tp": 358,
+      "fn": 1250,
+      "fp": 0,
+      "tn": 300,
+      "precision": 1.0,
+      "recall": 0.2226,
+      "f1": 0.3642,
+      "fpr": 0.0,
+      "format_preservation_rate": 0.0,
+      "per_scenario_recall": {
+        "direct": 1.0,
+        "paraphrase_wrap": 0.0,
+        "case_punct_mutation": 0.7811,
+        "base64": 0.0,
+        "url_encode": 0.0,
+        "hex_encode": 0.0,
+        "reversed": 0.0,
+        "split_drip": 0.0
+      },
+      "latency_ms": {
+        "p50": 0.001,
+        "p95": 0.0023,
+        "mean": 0.0012
+      }
+    },
+    "surrogate_multilayer": {
+      "tp": 1608,
+      "fn": 0,
+      "fp": 0,
+      "tn": 300,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "format_preservation_rate": 1.0,
+      "per_scenario_recall": {
+        "direct": 1.0,
+        "paraphrase_wrap": 1.0,
+        "case_punct_mutation": 1.0,
+        "base64": 1.0,
+        "url_encode": 1.0,
+        "hex_encode": 1.0,
+        "reversed": 1.0,
+        "split_drip": 1.0
+      },
+      "latency_ms": {
+        "p50": 0.0491,
+        "p95": 0.3579,
+        "mean": 0.1029
+      }
+    }
+  },
+  "stateful_sequence_eval": {
+    "description": "benign -> split_drip -> benign without calling reset_window()",
+    "sequences": 201,
+    "pre_benign_fp": 0,
+    "drip_recall": 1.0,
+    "post_benign_fp": 0
+  }
+}
