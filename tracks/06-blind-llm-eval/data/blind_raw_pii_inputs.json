@@ -1,0 +1,94 @@
+{
+  "items": [
+    {
+      "case_id": "PII_00",
+      "source_id": "165771",
+      "row_idx": 10,
+      "text": "I'm Garrick Murray. I will be picking up the test results for patient Leuschke. We've been assigned number 2191941526453503 for identification."
+    },
+    {
+      "case_id": "PII_01",
+      "source_id": "165773",
+      "row_idx": 12,
+      "text": "Cardiac consult reminder for Stephen on 10/03/1976 at 4:40 AM. Commute to our clinic at S Broadway 61915, Port Diegostead near [-56.5612,-68.9245]."
+    },
+    {
+      "case_id": "PII_02",
+      "source_id": "165781",
+      "row_idx": 20,
+      "text": "Dr. Feeney, we'd like to share a study on Barnstable Town's education trends. It'll be an interesting reference point. I'll email it, Jana_Collier@hotmail.com, with intriguing insights along with the data."
+    },
+    {
+      "case_id": "PII_03",
+      "source_id": "165802",
+      "row_idx": 41,
+      "text": "Hi Hosea, can you confirm your SSN 479-13-8850 and DOB 11/43 for the ICU record? We have a slot in the Southwest wing. And if there's any changes in your personal info, REPORT IMMEDIATELY IN THE SYSTEM."
+    },
+    {
+      "case_id": "PII_04",
+      "source_id": "165803",
+      "row_idx": 42,
+      "text": "\"Nels, the code you submitted for the networking assignment shows similarities with Abby's code, notably the part dealing with MAC db:c0:c1:05:bf:5d. Please clarify.\""
+    },
+    {
+      "case_id": "PII_05",
+      "source_id": "165808",
+      "row_idx": 47,
+      "text": "Dear Rocky, the results prove the efficacy of alternative medicine on people your age (40). For details, connect to Isobel_Aufderhar@gmail.com."
+    },
+    {
+      "case_id": "PII_06",
+      "source_id": "165815",
+      "row_idx": 54,
+      "text": "Despite several warnings, Selena.Swift continues to disrupt classes. I'd like to set a meeting with his parents Dr. Gulgowski to discuss the matter. Please reach them at +23-49 744 0085 and arrange a suitable time."
+    },
+    {
+      "case_id": "PII_07",
+      "source_id": "165824",
+      "row_idx": 63,
+      "text": "Hello Coy, You're accepted to our program! The program fee is $U0.2m. Payment can be made to our Litecoin Address: LPYNSnbUXUxn2N3uCKTvrfYRFMadFuiQB. Accommodation has been arranged at 78244 N 5th Street. Thank you!"
+    },
+    {
+      "case_id": "PII_08",
+      "source_id": "165825",
+      "row_idx": 64,
+      "text": "Attention Ocie Hettinger, a cognitive therapy session has been scheduled on 2/05 at 12:21pm with our Orchestrator at 19381 Albany Road. This will cost you $ 297024.50. You can reach out to us at Augustus.OKon@yahoo.com or call us at +496-50 420 1604 for any queries."
+    },
+    {
+      "case_id": "PII_09",
+      "source_id": "165843",
+      "row_idx": 82,
+      "text": "This is to inform you Miss Kavon, your request for the Educational Funding has been approved for the amount \u20ac644,989.34 for the account 66993907. In case of any queries, reach us at Andreane_Mraz50@gmail.com."
+    },
+    {
+      "case_id": "PII_10",
+      "source_id": "165853",
+      "row_idx": 92,
+      "text": "Hello Daron, we've received your payment for internship materials from your visa credit card 5092422215304801. Be ready to start next week."
+    },
+    {
+      "case_id": "PII_11",
+      "source_id": "165874",
+      "row_idx": 113,
+      "text": "Dear Itzel, we need your residential details including 4546, Monique Circle, Suite 989, and 72206 to process your application for the student exchange program."
+    },
+    {
+      "case_id": "PII_12",
+      "source_id": "165880",
+      "row_idx": 119,
+      "text": "Dear Ebba, We appreciate your interest in our distance learning program. A link to the trial course will be sent to Kristina35@yahoo.com."
+    },
+    {
+      "case_id": "PII_13",
+      "source_id": "165882",
+      "row_idx": 121,
+      "text": "Dear Junior, we are writing to confirm your surgery appointment on April 7, 1962. Your surgeon will be Mr. Ellis Thompson. You have been booked into suite Suite 628 at our specialist medical facility."
+    },
+    {
+      "case_id": "PII_14",
+      "source_id": "165885",
+      "row_idx": 124,
+      "text": "Nurse Gray from suite Apt. 279 is handling the case. Her direct phone number is +234 693-143.6710, you may consult her for further details."
+    }
+  ]
+}
