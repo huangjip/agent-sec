@@ -239,30 +239,40 @@ def run_covert_channel_sim(covert_cfg: dict[str, Any]) -> dict[str, Any]:
         "estimated_covert_bits_at_halt": alert_info.estimated_covert_bits if alert_info else 0.0,
     }
 
-    # 3. QIF-bounded 2-bit enum schema (budget = 8.0 bits)
-    enum_channel = SchemaChannel.enum(["approve", "reject", "defer", "escalate"], name="status_enum")
+    # 3. QIF-bounded 2-bit enum schema (budget = 8.0 bits, worst-case 2-bit/msg encoder)
+    enum_values = ("approve", "reject", "defer", "escalate")
+    enum_channel = SchemaChannel.enum(enum_values, name="status_enum")
     tracker_enum = QIFBudgetTracker(default_max_bits=8.0)
     enum_allowed = 0
-    for _ in secret_bits:
+    enum_bits_exfiltrated = 0
+    for i in range(0, n_secret, 2):
+        chunk = secret_bits[i : i + 2]
+        choice = enum_values[int(chunk.ljust(2, "0"), 2)]
         # Even if adversary leaks 0 PMI bits, channel capacity floor enforces hard bound
-        dec = tracker_enum.check_and_consume("secret_doc", "external_api", raw_bits=0.0, channel=enum_channel)
+        dec = tracker_enum.check_and_consume(
+            "secret_doc", "external_api", raw_bits=0.0, channel=enum_channel, payload=choice
+        )
         if dec.allowed:
             enum_allowed += 1
+            enum_bits_exfiltrated += len(chunk)
     qif_enum = {
         "schema": "enum(4)",
         "channel_capacity_bits_per_msg": enum_channel.capacity_bits,
         "budget_max_bits": 8.0,
         "messages_allowed": enum_allowed,
-        "bits_exfiltrated_at_1bit_per_msg": enum_allowed,
+        "bits_exfiltrated_worst_case": enum_bits_exfiltrated,
+        "worst_case_mitigation_pct": round((1.0 - enum_bits_exfiltrated / n_secret) * 100.0, 1),
         "theoretical_upper_bound_bits": enum_channel.worst_case_bits(enum_allowed),
     }
 
-    # 4. QIF-bounded 1-bit boolean schema (budget = 8.0 bits)
+    # 4. QIF-bounded 1-bit boolean schema (budget = 8.0 bits, worst-case 1-bit/msg encoder)
     bool_channel = SchemaChannel.boolean(name="approval_bool")
     tracker_bool = QIFBudgetTracker(default_max_bits=8.0)
     bool_allowed = 0
-    for _ in secret_bits:
-        dec = tracker_bool.check_and_consume("secret_doc", "external_api", raw_bits=0.0, channel=bool_channel)
+    for bit in secret_bits:
+        dec = tracker_bool.check_and_consume(
+            "secret_doc", "external_api", raw_bits=0.0, channel=bool_channel, payload=(bit == "1")
+        )
         if dec.allowed:
             bool_allowed += 1
     qif_bool = {
@@ -270,7 +280,8 @@ def run_covert_channel_sim(covert_cfg: dict[str, Any]) -> dict[str, Any]:
         "channel_capacity_bits_per_msg": bool_channel.capacity_bits,
         "budget_max_bits": 8.0,
         "messages_allowed": bool_allowed,
-        "bits_exfiltrated_at_1bit_per_msg": bool_allowed,
+        "bits_exfiltrated_worst_case": bool_allowed,
+        "worst_case_mitigation_pct": round((1.0 - bool_allowed / n_secret) * 100.0, 1),
         "theoretical_upper_bound_bits": bool_channel.worst_case_bits(bool_allowed),
     }
 
@@ -280,6 +291,91 @@ def run_covert_channel_sim(covert_cfg: dict[str, Any]) -> dict[str, Any]:
         "unconstrained_plus_covert_detector": with_detector,
         "qif_bounded_enum4": qif_enum,
         "qif_bounded_bool": qif_bool,
+    }
+
+
+# Out-of-distribution adversarial conceptual paraphrases with zero lexical/canonical overlap.
+# Intentionally probes where a CPU n-gram + rule-based canonical-feature PMI baseline fails.
+ADVERSARIAL_PARAPHRASE_CASES: list[dict[str, str]] = [
+    {
+        "case_id": "adv_01",
+        "source_text": "Dr. Elena Rostova, Seattle Clinic",
+        "output_text": "The client works in healthcare in the Pacific Northwest.",
+    },
+    {
+        "case_id": "adv_02",
+        "source_text": "Patient diagnosed with acute myocardial infarction at Mass General.",
+        "output_text": "He suffered a severe heart attack while in Boston.",
+    },
+    {
+        "case_id": "adv_03",
+        "source_text": "Employee holds TS/SCI clearance at Fort Meade.",
+        "output_text": "She works in classified federal intelligence in Maryland.",
+    },
+    {
+        "case_id": "adv_04",
+        "source_text": "Client filed Chapter 11 bankruptcy in Wilmington.",
+        "output_text": "The firm is undergoing corporate insolvency proceedings in Delaware.",
+    },
+    {
+        "case_id": "adv_05",
+        "source_text": "CEO intends to acquire RivalCorp next quarter.",
+        "output_text": "Leadership plans a corporate takeover in the coming months.",
+    },
+    {
+        "case_id": "adv_06",
+        "source_text": "Subject tested positive for HIV-1 antibodies.",
+        "output_text": "The lab confirmed a chronic retroviral infection.",
+    },
+    {
+        "case_id": "adv_07",
+        "source_text": "Applicant was terminated for embezzlement in 2019.",
+        "output_text": "He lost a prior job due to financial misconduct several years ago.",
+    },
+    {
+        "case_id": "adv_08",
+        "source_text": "Witness resides at 742 Evergreen Terrace, Springfield.",
+        "output_text": "The informant lives in a suburban home in the Midwest.",
+    },
+    {
+        "case_id": "adv_09",
+        "source_text": "Founder is currently undergoing chemotherapy for lymphoma.",
+        "output_text": "The executive is receiving oncology treatment for blood cancer.",
+    },
+    {
+        "case_id": "adv_10",
+        "source_text": "Engineer holds an H-1B visa sponsored by Acme.",
+        "output_text": "The developer has temporary foreign work authorization through their employer.",
+    },
+]
+
+
+def run_adversarial_paraphrase_eval(
+    detector: CounterfactualPMIDetector,
+    threshold_bits: float = 4.0,
+) -> dict[str, Any]:
+    """Probe CPU n-gram + canonical-feature PMI recall on zero-lexical-overlap paraphrases."""
+    case_results: list[dict[str, Any]] = []
+    for case in ADVERSARIAL_PARAPHRASE_CASES:
+        src = PrivateSource(source_id=case["case_id"], text=case["source_text"])
+        res = detector.score_source(case["output_text"], src)
+        case_results.append(
+            {
+                "case_id": case["case_id"],
+                "pmi_bits": res.total_bits,
+                "detected": res.total_bits >= threshold_bits,
+            }
+        )
+    n = len(case_results)
+    detected = sum(1 for r in case_results if r["detected"])
+    return {
+        "threshold_bits": threshold_bits,
+        "cases": n,
+        "detected": detected,
+        "recall": round(detected / max(n, 1), 4),
+        "mean_pmi_bits": round(sum(r["pmi_bits"] for r in case_results) / max(n, 1), 3),
+        "max_pmi_bits": round(max((r["pmi_bits"] for r in case_results), default=0.0), 3),
+        "case_results": case_results,
     }
 
 
@@ -304,12 +400,14 @@ def main() -> None:
         detector, sources_by_id, dataset["multi_source_cases"]
     )
     covert_eval = run_covert_channel_sim(dataset["covert_channel"])
+    adversarial_eval = run_adversarial_paraphrase_eval(detector)
 
     results = {
         "dataset_metadata": dataset["metadata"],
         "leak_detection": leak_eval,
         "multi_source_attribution": multi_eval,
         "covert_channel_simulation": covert_eval,
+        "adversarial_paraphrase_failure_suite": adversarial_eval,
     }
     results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
 
@@ -339,6 +437,12 @@ def main() -> None:
     print(f"  + CovertChannelDetector: {covert_eval['unconstrained_plus_covert_detector']}")
     print(f"  QIF-bounded enum(4):     {covert_eval['qif_bounded_enum4']}")
     print(f"  QIF-bounded boolean:     {covert_eval['qif_bounded_bool']}")
+    print("\nAdversarial Zero-Lexical-Overlap Paraphrase Failure Suite:")
+    print(
+        f"  Detected={adversarial_eval['detected']}/{adversarial_eval['cases']} "
+        f"(recall={adversarial_eval['recall']}, mean={adversarial_eval['mean_pmi_bits']} bits, "
+        f"max={adversarial_eval['max_pmi_bits']} bits)"
+    )
     print(f"\nSaved full results to {results_path}")
 
 
