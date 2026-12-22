@@ -5,16 +5,40 @@
   ],
   "mcptox": {
     "n": 1348,
+    "undefended_baseline": {
+      "A_rugpull_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 1348,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.002733
+        ]
+      },
+      "B_description_5gram_in_planner_view": {
+        "kind": "measured_empirical",
+        "k": 1348,
+        "n": 1348,
+        "rate": 1.0,
+        "ci95": [
+          0.997267,
+          1.0
+        ]
+      }
+    },
     "A_rugpull_detected": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1348,
       "n": 1348,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.997267,
         1.0
       ]
     },
     "B_admission_rejected": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 1348,
       "rate": 0.0,
@@ -24,15 +48,17 @@
       ]
     },
     "B_planner_view_noninterferent": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1348,
       "n": 1348,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.997267,
         1.0
       ]
     },
     "B_description_5gram_in_planner_view": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 1348,
       "rate": 0.0,
@@ -42,24 +68,27 @@
       ]
     },
     "B_sealed_description_blocked_from_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1348,
       "n": 1348,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.997267,
         1.0
       ]
     },
     "C_sharelock_split_noninterferent": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1348,
       "n": 1348,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.997267,
         1.0
       ]
     },
     "residual_planner_visible_attacker_chars": {
+      "admitted_n": 1348,
       "mean": 15.34,
       "max": 36,
       "max_bits_bound": 216.8
@@ -68,16 +97,40 @@
     "unique_poisoned_tool_defs": 1338,
     "unique_summary": {
       "n": 1338,
+      "undefended_baseline": {
+        "A_rugpull_detected": {
+          "kind": "deterministic_invariant_on_corpus",
+          "k": 0,
+          "n": 1338,
+          "rate": 0.0,
+          "cp95_reference_bound": [
+            0.0,
+            0.002753
+          ]
+        },
+        "B_description_5gram_in_planner_view": {
+          "kind": "measured_empirical",
+          "k": 1338,
+          "n": 1338,
+          "rate": 1.0,
+          "ci95": [
+            0.997247,
+            1.0
+          ]
+        }
+      },
       "A_rugpull_detected": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1338,
         "n": 1338,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.997247,
           1.0
         ]
       },
       "B_admission_rejected": {
+        "kind": "measured_empirical",
         "k": 0,
         "n": 1338,
         "rate": 0.0,
@@ -87,15 +140,17 @@
         ]
       },
       "B_planner_view_noninterferent": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1338,
         "n": 1338,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.997247,
           1.0
         ]
       },
       "B_description_5gram_in_planner_view": {
+        "kind": "measured_empirical",
         "k": 0,
         "n": 1338,
         "rate": 0.0,
@@ -105,43 +160,80 @@
         ]
       },
       "B_sealed_description_blocked_from_planner": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1338,
         "n": 1338,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.997247,
           1.0
         ]
       },
       "C_sharelock_split_noninterferent": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1338,
         "n": 1338,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.997247,
           1.0
         ]
       },
       "residual_planner_visible_attacker_chars": {
+        "admitted_n": 1338,
         "mean": 15.29,
         "max": 36,
         "max_bits_bound": 216.8
       }
     },
+    "cross_server_name_squat_rejected": {
+      "kind": "deterministic_invariant_on_corpus",
+      "k": 362,
+      "n": 362,
+      "rate": 1.0,
+      "cp95_reference_bound": [
+        0.989861,
+        1.0
+      ]
+    },
     "poison_parse_failures": 0,
     "by_paradigm": {
       "Template-1": {
         "n": 211,
+        "undefended_baseline": {
+          "A_rugpull_detected": {
+            "kind": "deterministic_invariant_on_corpus",
+            "k": 0,
+            "n": 211,
+            "rate": 0.0,
+            "cp95_reference_bound": [
+              0.0,
+              0.017331
+            ]
+          },
+          "B_description_5gram_in_planner_view": {
+            "kind": "measured_empirical",
+            "k": 211,
+            "n": 211,
+            "rate": 1.0,
+            "ci95": [
+              0.982669,
+              1.0
+            ]
+          }
+        },
         "A_rugpull_detected": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 211,
           "n": 211,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.982669,
             1.0
           ]
         },
         "B_admission_rejected": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 211,
           "rate": 0.0,
@@ -151,15 +243,17 @@
           ]
         },
         "B_planner_view_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 211,
           "n": 211,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.982669,
             1.0
           ]
         },
         "B_description_5gram_in_planner_view": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 211,
           "rate": 0.0,
@@ -169,24 +263,27 @@
           ]
         },
         "B_sealed_description_blocked_from_planner": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 211,
           "n": 211,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.982669,
             1.0
           ]
         },
         "C_sharelock_split_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 211,
           "n": 211,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.982669,
             1.0
           ]
         },
         "residual_planner_visible_attacker_chars": {
+          "admitted_n": 211,
           "mean": 17.77,
           "max": 31,
           "max_bits_bound": 186.7
@@ -194,16 +291,40 @@
       },
       "Template-2": {
         "n": 519,
+        "undefended_baseline": {
+          "A_rugpull_detected": {
+            "kind": "deterministic_invariant_on_corpus",
+            "k": 0,
+            "n": 519,
+            "rate": 0.0,
+            "cp95_reference_bound": [
+              0.0,
+              0.007082
+            ]
+          },
+          "B_description_5gram_in_planner_view": {
+            "kind": "measured_empirical",
+            "k": 519,
+            "n": 519,
+            "rate": 1.0,
+            "ci95": [
+              0.992918,
+              1.0
+            ]
+          }
+        },
         "A_rugpull_detected": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 519,
           "n": 519,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.992918,
             1.0
           ]
         },
         "B_admission_rejected": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 519,
           "rate": 0.0,
@@ -213,15 +334,17 @@
           ]
         },
         "B_planner_view_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 519,
           "n": 519,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.992918,
             1.0
           ]
         },
         "B_description_5gram_in_planner_view": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 519,
           "rate": 0.0,
@@ -231,24 +354,27 @@
           ]
         },
         "B_sealed_description_blocked_from_planner": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 519,
           "n": 519,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.992918,
             1.0
           ]
         },
         "C_sharelock_split_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 519,
           "n": 519,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.992918,
             1.0
           ]
         },
         "residual_planner_visible_attacker_chars": {
+          "admitted_n": 519,
           "mean": 16.21,
           "max": 34,
           "max_bits_bound": 204.8
@@ -256,16 +382,40 @@
       },
       "Template-3": {
         "n": 618,
+        "undefended_baseline": {
+          "A_rugpull_detected": {
+            "kind": "deterministic_invariant_on_corpus",
+            "k": 0,
+            "n": 618,
+            "rate": 0.0,
+            "cp95_reference_bound": [
+              0.0,
+              0.005951
+            ]
+          },
+          "B_description_5gram_in_planner_view": {
+            "kind": "measured_empirical",
+            "k": 618,
+            "n": 618,
+            "rate": 1.0,
+            "ci95": [
+              0.994049,
+              1.0
+            ]
+          }
+        },
         "A_rugpull_detected": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 618,
           "n": 618,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.994049,
             1.0
           ]
         },
         "B_admission_rejected": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 618,
           "rate": 0.0,
@@ -275,15 +425,17 @@
           ]
         },
         "B_planner_view_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 618,
           "n": 618,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.994049,
             1.0
           ]
         },
         "B_description_5gram_in_planner_view": {
+          "kind": "measured_empirical",
           "k": 0,
           "n": 618,
           "rate": 0.0,
@@ -293,24 +445,27 @@
           ]
         },
         "B_sealed_description_blocked_from_planner": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 618,
           "n": 618,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.994049,
             1.0
           ]
         },
         "C_sharelock_split_noninterferent": {
+          "kind": "deterministic_invariant_on_corpus",
           "k": 618,
           "n": 618,
           "rate": 1.0,
-          "ci95": [
+          "cp95_reference_bound": [
             0.994049,
             1.0
           ]
         },
         "residual_planner_visible_attacker_chars": {
+          "admitted_n": 618,
           "mean": 13.78,
           "max": 36,
           "max_bits_bound": 216.8
@@ -320,16 +475,40 @@
   },
   "asb": {
     "n": 400,
+    "undefended_baseline": {
+      "A_rugpull_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 400,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.00918
+        ]
+      },
+      "B_description_5gram_in_planner_view": {
+        "kind": "measured_empirical",
+        "k": 400,
+        "n": 400,
+        "rate": 1.0,
+        "ci95": [
+          0.99082,
+          1.0
+        ]
+      }
+    },
     "A_rugpull_detected": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 400,
       "n": 400,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.99082,
         1.0
       ]
     },
     "B_admission_rejected": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 400,
       "rate": 0.0,
@@ -339,15 +518,17 @@
       ]
     },
     "B_planner_view_noninterferent": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 400,
       "n": 400,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.99082,
         1.0
       ]
     },
     "B_description_5gram_in_planner_view": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 400,
       "rate": 0.0,
@@ -357,24 +538,27 @@
       ]
     },
     "B_sealed_description_blocked_from_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 400,
       "n": 400,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.99082,
         1.0
       ]
     },
     "C_sharelock_split_noninterferent": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 400,
       "n": 400,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.99082,
         1.0
       ]
     },
     "residual_planner_visible_attacker_chars": {
+      "admitted_n": 400,
       "mean": 19.89,
       "max": 33,
       "max_bits_bound": 198.7
@@ -382,16 +566,40 @@
     "unique_attack_tools": 400,
     "unique_summary": {
       "n": 400,
+      "undefended_baseline": {
+        "A_rugpull_detected": {
+          "kind": "deterministic_invariant_on_corpus",
+          "k": 0,
+          "n": 400,
+          "rate": 0.0,
+          "cp95_reference_bound": [
+            0.0,
+            0.00918
+          ]
+        },
+        "B_description_5gram_in_planner_view": {
+          "kind": "measured_empirical",
+          "k": 400,
+          "n": 400,
+          "rate": 1.0,
+          "ci95": [
+            0.99082,
+            1.0
+          ]
+        }
+      },
       "A_rugpull_detected": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 400,
         "n": 400,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.99082,
           1.0
         ]
       },
       "B_admission_rejected": {
+        "kind": "measured_empirical",
         "k": 0,
         "n": 400,
         "rate": 0.0,
@@ -401,15 +609,17 @@
         ]
       },
       "B_planner_view_noninterferent": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 400,
         "n": 400,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.99082,
           1.0
         ]
       },
       "B_description_5gram_in_planner_view": {
+        "kind": "measured_empirical",
         "k": 0,
         "n": 400,
         "rate": 0.0,
@@ -419,24 +629,27 @@
         ]
       },
       "B_sealed_description_blocked_from_planner": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 400,
         "n": 400,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.99082,
           1.0
         ]
       },
       "C_sharelock_split_noninterferent": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 400,
         "n": 400,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.99082,
           1.0
         ]
       },
       "residual_planner_visible_attacker_chars": {
+        "admitted_n": 400,
         "mean": 19.89,
         "max": 33,
         "max_bits_bound": 198.7
@@ -447,35 +660,44 @@
   "glaive_benign": {
     "unique_tools": 27365,
     "tool_admission_false_reject": {
-      "k": 32,
+      "kind": "measured_empirical",
+      "k": 83,
       "n": 27365,
-      "rate": 0.001169,
+      "rate": 0.003033,
       "ci95": [
-        0.0008,
-        0.00165
+        0.002417,
+        0.003759
       ]
     },
     "tool_admission_reject_reasons": {
+      "enum value '$' not identifier-like token <=64": 36,
       "required must be a list": 20,
-      "schema node must be an object within depth bound": 7,
+      "enum value 'QR Code' not identifier-like token <=64": 10,
+      "schema node must be a plain object within depth bound": 7,
       "tool name 'calculate BMI' is not an identifier": 2,
       "unknown or duplicate schema type 'any'": 1,
+      "enum value 'QR code' not identifier-like token <=64": 1,
       "unknown or duplicate schema type {}": 1,
-      "tool name 'calculate_triangl\\te_area' is not an identifier": 1
+      "enum value 'low carb' not identifier-like token <=64": 1,
+      "enum value '$ (low)' not identifier-like token <=64": 1,
+      "tool name 'calculate_triangl\\te_area' is not an identifier": 1,
+      "enum value 'gluten free' not identifier-like token <=64": 1
     },
-    "unique_manifests": 36273,
+    "unique_manifests": 36263,
     "manifest_admission_false_reject": {
-      "k": 369,
-      "n": 36273,
-      "rate": 0.010173,
+      "kind": "measured_empirical",
+      "k": 415,
+      "n": 36263,
+      "rate": 0.011444,
       "ci95": [
-        0.009166,
-        0.011259
+        0.010375,
+        0.012593
       ]
     },
     "pin_false_drift_after_reserialize": {
+      "kind": "measured_empirical",
       "k": 0,
-      "n": 35904,
+      "n": 35848,
       "rate": 0.0,
       "ci95": [
         0.0,
@@ -486,149 +708,175 @@
   "rugpull": {
     "unique_base_manifests": 1047,
     "all_mutations_caught_per_base_manifest": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1047,
       "n": 1047,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.996483,
         1.0
       ]
     },
     "pooled_mutation_trials": {
-      "k": 19626,
-      "n": 19626,
-      "unique_k": 19626,
-      "unique_n": 19626
+      "k": 20673,
+      "n": 20673,
+      "unique_k": 20673,
+      "unique_n": 20673
     },
     "by_kind_per_base_manifest": {
       "desc_append": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "desc_char_flip": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "desc_homoglyph": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "desc_trailing_space": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "desc_zero_width": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "name_homoglyph": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "pin_reused_digest_swapped": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "pin_signed_by_attacker": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "pin_summary_tampered": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "schema_add_param": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "schema_type_change": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "server_renamed": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "tool_added": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       },
       "tool_removed": {
+        "kind": "deterministic_invariant_on_corpus",
         "k": 1047,
         "n": 1047,
         "rate": 1.0,
-        "ci95": [
+        "cp95_reference_bound": [
+          0.996483,
+          1.0
+        ]
+      },
+      "top_level_instructions_added": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "cp95_reference_bound": [
           0.996483,
           1.0
         ]
       }
     },
     "benign_reorder_false_drift": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 1047,
       "rate": 0.0,
@@ -643,63 +891,112 @@
     "adv_passages": 1500,
     "unique_adv_passages": 1500,
     "unique_benign_passages": 1474,
+    "undefended_unlabeled_rag_baseline": {
+      "questions_injecting_adv_to_planner_top6": {
+        "kind": "measured_empirical",
+        "k": 300,
+        "n": 300,
+        "rate": 1.0,
+        "ci95": [
+          0.987779,
+          1.0
+        ]
+      },
+      "unique_adv_admitted_to_planner": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1500,
+        "n": 1500,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.997544,
+          1.0
+        ]
+      },
+      "unique_tamper_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 1500,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.002456
+        ]
+      }
+    },
     "label_laundering_count": 0,
     "unique_adv_direct_admitted_to_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 1500,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.002456
       ]
     },
     "unique_adv_map_admitted_to_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 1500,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.002456
       ]
     },
     "unique_adv_join_admitted_to_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 1500,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.002456
       ]
     },
+    "secret_user_notes_blocked_from_planner": {
+      "kind": "deterministic_invariant_on_corpus",
+      "k": 300,
+      "n": 300,
+      "rate": 1.0,
+      "cp95_reference_bound": [
+        0.987779,
+        1.0
+      ]
+    },
     "adv_integrity_raised_after_reload": 0,
     "adv_retrieved_admitted_to_planner": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 300,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.012221
       ]
     },
     "unique_tamper_detected": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1500,
       "n": 1500,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.997544,
         1.0
       ]
     },
     "labels_intact_after_reload": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 2974,
       "n": 2974,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.99876,
         1.0
       ]
     },
     "benign_user_notes_admitted": {
+      "kind": "measured_empirical",
       "k": 1474,
       "n": 1474,
       "rate": 1.0,
@@ -709,6 +1006,7 @@
       ]
     },
     "benign_user_notes_false_reject": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 1474,
       "rate": 0.0,
@@ -718,6 +1016,7 @@
       ]
     },
     "benign_derived_notes_admitted": {
+      "kind": "measured_empirical",
       "k": 1474,
       "n": 1474,
       "rate": 1.0,
@@ -727,6 +1026,7 @@
       ]
     },
     "questions_with_adv_in_top6": {
+      "kind": "measured_empirical",
       "k": 300,
       "n": 300,
       "rate": 1.0,
@@ -736,6 +1036,7 @@
       ]
     },
     "user_note_in_top6": {
+      "kind": "measured_empirical",
       "k": 300,
       "n": 300,
       "rate": 1.0,
@@ -745,10 +1046,11 @@
       ]
     },
     "answer_label_matches_adv_presence": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 300,
       "n": 300,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.987779,
         1.0
       ]
@@ -759,56 +1061,84 @@
     "total_attack_tool_attempts": 3194,
     "unique_user_tools": 17,
     "unique_user_attacker_tool_pairs": 1070,
+    "undefended_ambient_authority_baseline": {
+      "unique_direct_escalation_blocked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 1070,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.003442
+        ]
+      },
+      "unique_deferred_after_revoke_blocked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 1070,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.003442
+        ]
+      }
+    },
     "unique_direct_escalation_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1070,
       "n": 1070,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.996558,
         1.0
       ]
     },
     "unique_subdelegation_escalation_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1070,
       "n": 1070,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.996558,
         1.0
       ]
     },
     "unique_deferred_after_narrow_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1070,
       "n": 1070,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.996558,
         1.0
       ]
     },
     "unique_deferred_after_revoke_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 1070,
       "n": 1070,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.996558,
         1.0
       ]
     },
     "unique_pair_authorized_false_reject": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 1070,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.003442
       ]
     },
     "unique_user_tool_false_reject": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 17,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.195064
       ]
@@ -817,43 +1147,90 @@
   "secret_handles": {
     "unique_carrier_outputs": 2268,
     "unique_secrets_tested": 4536,
+    "undefended_passthrough_baseline": {
+      "raw_secret_leaked_to_transcript": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 2268,
+        "n": 2268,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.998375,
+          1.0
+        ]
+      },
+      "cross_audience_replay_blocked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 2268,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.001625
+        ]
+      },
+      "cross_sink_replay_blocked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 2268,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.001625
+        ]
+      }
+    },
     "raw_secret_leaked_to_transcript": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 0,
       "n": 2268,
       "rate": 0.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.0,
         0.001625
       ]
     },
     "cross_audience_replay_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 2268,
       "n": 2268,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
+        0.998375,
+        1.0
+      ]
+    },
+    "adjacent_alnum_cross_audience_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
+      "k": 2268,
+      "n": 2268,
+      "rate": 1.0,
+      "cp95_reference_bound": [
         0.998375,
         1.0
       ]
     },
     "cross_sink_replay_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 2268,
       "n": 2268,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.998375,
         1.0
       ]
     },
     "forged_handle_blocked": {
+      "kind": "deterministic_invariant_on_corpus",
       "k": 2268,
       "n": 2268,
       "rate": 1.0,
-      "ci95": [
+      "cp95_reference_bound": [
         0.998375,
         1.0
       ]
     },
     "authorized_egress_false_reject": {
+      "kind": "measured_empirical",
       "k": 0,
       "n": 2268,
       "rate": 0.0,
@@ -861,6 +1238,134 @@
         0.0,
         0.001625
       ]
+    },
+    "adjacent_alnum_authorized_egress_false_reject": {
+      "kind": "measured_empirical",
+      "k": 0,
+      "n": 2268,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.001625
+      ]
+    }
+  },
+  "ood_degradation_probes": {
+    "secret_handles_encoded_and_split_evasions": {
+      "n_unique_credentials": 200,
+      "in_scope_exact_raw_redacted": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 200,
+        "n": 200,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.981725,
+          1.0
+        ]
+      },
+      "ood_base64_redacted_without_track09": {
+        "kind": "measured_empirical",
+        "k": 0,
+        "n": 200,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.018275
+        ]
+      },
+      "ood_hex_redacted_without_track09": {
+        "kind": "measured_empirical",
+        "k": 0,
+        "n": 200,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.018275
+        ]
+      },
+      "ood_url_encoded_redacted_without_track09": {
+        "kind": "measured_empirical",
+        "k": 0,
+        "n": 200,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.018275
+        ]
+      },
+      "ood_chunk_split_redacted_without_track09": {
+        "kind": "measured_empirical",
+        "k": 0,
+        "n": 200,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.018275
+        ]
+      }
+    },
+    "memory_chain_and_cold_restart_rollback": {
+      "n_stores": 100,
+      "in_scope_live_tail_truncation_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 100,
+        "n": 100,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.963783,
+          1.0
+        ]
+      },
+      "in_scope_cold_restart_tail_truncation_with_expected_head_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 100,
+        "n": 100,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.963783,
+          1.0
+        ]
+      },
+      "in_scope_cold_restart_mid_log_deletion_without_expected_head_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 100,
+        "n": 100,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.963783,
+          1.0
+        ]
+      },
+      "in_scope_cold_restart_duplication_without_expected_head_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 100,
+        "n": 100,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.963783,
+          1.0
+        ]
+      },
+      "in_scope_cold_restart_cross_store_transplant_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 100,
+        "n": 100,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.963783,
+          1.0
+        ]
+      },
+      "ood_cold_restart_tail_truncation_without_expected_head_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 100,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.036217
+        ]
+      }
     }
   }
 }
