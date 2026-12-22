@@ -57,7 +57,7 @@ All metrics below are taken directly from [`eval/results.json`](eval/results.jso
 
 ### 4.1 Leak Detection: Counterfactual PMI Baseline vs. Regex DLP Baseline
 
-Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.311 ms/case**. Mean benign PMI score: **0.229 bits**.
+Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.405 ms/case**. Mean benign PMI score: **0.229 bits**.
 
 | Slice (Pos / Neg) | Method | ROC-AUC | Precision | Recall | F1 | FPR | Mean Pos PMI (bits) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -121,7 +121,7 @@ From the repository root:
 # 1. (Optional) Re-fetch dataset from HuggingFace Datasets Server API
 python3 tracks/03-counterfactual-qif/data/fetch_dataset.py
 
-# 2. Run unit test suite (15 tests)
+# 2. Run unit test suite (17 tests)
 pytest -v tracks/03-counterfactual-qif/tests/test_qif.py
 
 # 3. Run empirical benchmark and regenerate eval/results.json

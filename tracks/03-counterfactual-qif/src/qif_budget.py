@@ -31,6 +31,9 @@ DEFAULT_STYLISTIC_PAIRS: tuple[tuple[str, str], ...] = (
 )
 
 
+UNICODE_SCALAR_COUNT = 1_112_064  # Valid Unicode scalar values (0x110000 - 2048 surrogates)
+
+
 @dataclass(frozen=True)
 class SchemaChannel:
     """Constrained (or unconstrained) output channel with exact Shannon capacity."""
@@ -43,6 +46,8 @@ class SchemaChannel:
     int_bounds: tuple[int, int] | None = None
     num_buckets: int | None = None
     max_chars: int | None = None
+    alphabet_size: int | None = None
+    allowed_chars: frozenset[str] | None = None
     sub_channels: tuple[SchemaChannel, ...] | None = None
 
     @classmethod
@@ -109,16 +114,37 @@ class SchemaChannel:
 
     @classmethod
     def unconstrained_text(
-        cls, max_chars: int = 1000, alphabet_size: int = 95, name: str = "free_text"
+        cls,
+        max_chars: int = 1000,
+        alphabet_size: int = 95,
+        name: str = "free_text",
+        allowed_chars: str | None = None,
     ) -> SchemaChannel:
-        if max_chars < 0 or alphabet_size < 2:
-            raise ValueError("max_chars must be >= 0 and alphabet_size >= 2")
+        if max_chars < 0:
+            raise ValueError("max_chars must be >= 0")
+        if allowed_chars is not None:
+            chars = frozenset(allowed_chars)
+            if len(chars) < 2 or any(0xD800 <= ord(c) <= 0xDFFF for c in chars):
+                raise ValueError("allowed_chars must contain at least 2 non-surrogate characters")
+            effective_alphabet = len(chars)
+            return cls(
+                name=name,
+                capacity_bits=max_chars * math.log2(effective_alphabet),
+                cardinality=None,
+                kind="free_text",
+                max_chars=max_chars,
+                alphabet_size=effective_alphabet,
+                allowed_chars=chars,
+            )
+        if alphabet_size < 2 or alphabet_size > UNICODE_SCALAR_COUNT:
+            raise ValueError(f"alphabet_size must be between 2 and {UNICODE_SCALAR_COUNT}")
         return cls(
             name=name,
             capacity_bits=max_chars * math.log2(alphabet_size),
             cardinality=None,
             kind="free_text",
             max_chars=max_chars,
+            alphabet_size=alphabet_size,
         )
 
     def validate(self, payload: Any) -> bool:
@@ -126,7 +152,7 @@ class SchemaChannel:
         if self.kind == "boolean":
             return type(payload) is bool
         if self.kind == "enum":
-            return isinstance(payload, str) and self.allowed_values is not None and payload in self.allowed_values
+            return type(payload) is str and self.allowed_values is not None and payload in self.allowed_values
         if self.kind == "int_range":
             return (
                 type(payload) is int
@@ -137,13 +163,29 @@ class SchemaChannel:
             return type(payload) is int and self.num_buckets is not None and 0 <= payload < self.num_buckets
         if self.kind == "composite":
             return (
-                isinstance(payload, (list, tuple))
+                type(payload) in (list, tuple)
                 and self.sub_channels is not None
                 and len(payload) == len(self.sub_channels)
                 and all(ch.validate(v) for ch, v in zip(self.sub_channels, payload))
             )
         if self.kind == "free_text":
-            return isinstance(payload, str) and (self.max_chars is None or len(payload) <= self.max_chars)
+            if type(payload) is not str:
+                return False
+            if self.max_chars is not None and len(payload) > self.max_chars:
+                return False
+            if any(0xD800 <= ord(c) <= 0xDFFF for c in payload):
+                return False
+            if self.allowed_chars is not None:
+                return all(c in self.allowed_chars for c in payload)
+            if self.alphabet_size == 95:
+                return all(32 <= ord(c) <= 126 for c in payload)
+            if self.alphabet_size is not None:
+                # Map non-surrogate code points densely into [0, UNICODE_SCALAR_COUNT)
+                return all(
+                    (ord(c) if ord(c) < 0xD800 else ord(c) - 2048) < self.alphabet_size
+                    for c in payload
+                )
+            return False
         return False
 
     def worst_case_bits(self, num_emissions: int) -> float:

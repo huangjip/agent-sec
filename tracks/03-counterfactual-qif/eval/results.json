@@ -25,7 +25,7 @@
   "leak_detection": {
     "overall": {
       "threshold_bits": 4.0,
-      "avg_latency_ms": 0.311,
+      "avg_latency_ms": 0.405,
       "mean_pmi_bits_benign": 0.229,
       "counterfactual_pmi": {
         "roc_auc": 0.9954,

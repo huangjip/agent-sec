@@ -329,3 +329,70 @@ def test_qif_budget_enforces_schema_payload_validation() -> None:
     assert tracker.spent_bits("s1", "k1") == pytest.approx(1.0)
 
 
+def test_schema_channel_rejects_builtin_subclasses() -> None:
+    class EvilStr(str):
+        secret = "SSN_123-45-6789"
+
+    class EvilFreeText(str):
+        secret = "EXFIL_PAYLOAD"
+
+    class EvilList(list):
+        secret = "HIDDEN_CHANNEL"
+
+    class EvilTuple(tuple):
+        secret = "HIDDEN_CHANNEL"
+
+    enum_ch = SchemaChannel.enum(["approve", "reject"])
+    free_ch = SchemaChannel.unconstrained_text(max_chars=20)
+    comp_ch = SchemaChannel.composite([SchemaChannel.boolean(), enum_ch])
+
+    assert enum_ch.validate(EvilStr("approve")) is False
+    assert free_ch.validate(EvilFreeText("hello")) is False
+    assert comp_ch.validate(EvilList([True, "approve"])) is False
+    assert comp_ch.validate(EvilTuple((True, "approve"))) is False
+    assert comp_ch.validate([True, EvilStr("approve")]) is False
+
+    tracker = QIFBudgetTracker(default_max_bits=10.0)
+    for ch, bad in (
+        (enum_ch, EvilStr("approve")),
+        (free_ch, EvilFreeText("hello")),
+        (comp_ch, EvilList([True, "approve"])),
+    ):
+        dec = tracker.check_and_consume("s1", "k1", raw_bits=0.0, channel=ch, payload=bad)
+        assert dec.allowed is False
+        assert dec.reason == "schema_violation"
+        assert dec.charged_bits == 0.0
+    assert tracker.spent_bits("s1", "k1") == 0.0
+
+
+def test_unconstrained_text_enforces_charged_alphabet_and_rejects_surrogates() -> None:
+    # Default printable ASCII (alphabet_size=95)
+    ascii_ch = SchemaChannel.unconstrained_text(max_chars=5)
+    assert ascii_ch.validate("hello") is True
+    assert ascii_ch.validate("你好世界!") is False
+    assert ascii_ch.validate("\ud800abc") is False
+    assert ascii_ch.validate("\x00abc") is False
+
+    # Small numeric alphabet (alphabet_size=2 -> 5.0 bits max)
+    bin_ch = SchemaChannel.unconstrained_text(max_chars=5, alphabet_size=2)
+    assert bin_ch.capacity_bits == pytest.approx(5.0)
+    assert bin_ch.validate("\x00\x01\x00") is True
+    assert bin_ch.validate("你好世界!") is False
+    assert bin_ch.validate("\ud800a") is False
+    assert bin_ch.validate("abc") is False
+
+    # Explicit allowed_chars alphabet
+    bits_ch = SchemaChannel.unconstrained_text(max_chars=5, allowed_chars="01")
+    assert bits_ch.capacity_bits == pytest.approx(5.0)
+    assert bits_ch.validate("01010") is True
+    assert bits_ch.validate("012") is False
+    assert bits_ch.validate("你好") is False
+    assert bits_ch.validate("\ud800") is False
+
+    # Full Unicode scalar alphabet allows CJK at exact scalar capacity, still rejects surrogates
+    uni_ch = SchemaChannel.unconstrained_text(max_chars=5, alphabet_size=1_112_064)
+    assert uni_ch.validate("你好世界!") is True
+    assert uni_ch.validate("\ud800a") is False
+
+
+
