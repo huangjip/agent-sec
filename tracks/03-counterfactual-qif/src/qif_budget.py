@@ -163,7 +163,7 @@ class SchemaChannel:
             return type(payload) is int and self.num_buckets is not None and 0 <= payload < self.num_buckets
         if self.kind == "composite":
             return (
-                type(payload) in (list, tuple)
+                (type(payload) is list or type(payload) is tuple)
                 and self.sub_channels is not None
                 and len(payload) == len(self.sub_channels)
                 and all(ch.validate(v) for ch, v in zip(self.sub_channels, payload))

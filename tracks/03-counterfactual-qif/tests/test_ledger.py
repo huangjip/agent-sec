@@ -18,10 +18,59 @@ if str(TRACK_DIR) not in sys.path:
 from src.ledger import TranscriptLedger, payload_count
 from src.qif_budget import DEFAULT_STYLISTIC_PAIRS, CovertChannelDetector, QIFBudgetTracker, SchemaChannel
 
+class _HostileMeta(type):
+    def __eq__(cls, other: object) -> bool:
+        raise RuntimeError("metaclass __eq__ executed")
+
+    def __ne__(cls, other: object) -> bool:
+        raise RuntimeError("metaclass __ne__ executed")
+
+    def __hash__(cls) -> int:
+        raise RuntimeError("metaclass __hash__ executed")
+
+    def __bool__(cls) -> bool:
+        raise RuntimeError("metaclass __bool__ executed")
+
+
+class _Bomb(metaclass=_HostileMeta):
+    def __eq__(self, other: object) -> bool:
+        raise RuntimeError("instance __eq__ executed")
+
+    def __hash__(self) -> int:
+        raise RuntimeError("instance __hash__ executed")
+
+    def __bool__(self) -> bool:
+        raise RuntimeError("instance __bool__ executed")
+
+    def __len__(self) -> int:
+        raise RuntimeError("instance __len__ executed")
+
+    def __iter__(self):
+        raise RuntimeError("instance __iter__ executed")
+
+
+_BOMB = _Bomb()
+_BOMB_TAG = object()
+
+
+def _arm(x: object) -> object:
+    if x is _BOMB_TAG:
+        return _BOMB
+    if type(x) is list:
+        return [_arm(v) for v in x]
+    if type(x) is tuple:
+        return tuple(_arm(v) for v in x)
+    return x
+
+
 BOOL = SchemaChannel.boolean()
+NESTED_COMP = SchemaChannel.composite([BOOL, SchemaChannel.composite([BOOL, SchemaChannel.enum(["a", "b"])])])
 sink_ids = st.text(min_size=1, max_size=12)
-anything = st.one_of(st.none(), st.booleans(), st.integers(-3, 5), st.text(max_size=3), st.floats(allow_nan=False))
-proposals = st.one_of(st.none(), st.tuples(sink_ids, anything), anything)
+scalars = st.one_of(
+    st.none(), st.booleans(), st.integers(-3, 5), st.text(max_size=3), st.floats(allow_nan=False), st.just(_BOMB_TAG)
+)
+anything = st.one_of(scalars, st.lists(scalars, max_size=3), st.tuples(scalars, st.tuples(scalars, scalars)))
+proposals = st.one_of(st.none(), st.tuples(sink_ids, anything), st.tuples(st.just(_BOMB_TAG), anything), anything)
 
 
 def test_payload_count_matches_brute_force_validate() -> None:
@@ -73,14 +122,21 @@ def test_sink_rotation_gives_no_extra_budget(B: int, steps: list[tuple[str, bool
 @settings(max_examples=300, deadline=None)
 @given(
     B=st.integers(0, 20),
-    menus=st.lists(st.dictionaries(sink_ids, st.sampled_from([BOOL, SchemaChannel.enum(["a", "b", "c"])]), max_size=3), max_size=25),
+    menus=st.lists(
+        st.dictionaries(
+            sink_ids,
+            st.sampled_from([BOOL, SchemaChannel.enum(["a", "b", "c"]), NESTED_COMP]),
+            max_size=3,
+        ),
+        max_size=25,
+    ),
     data=st.data(),
 )
 def test_refusal_depends_only_on_public_state(B: int, menus: list, data: st.DataObject) -> None:
     """Two different (secret-dependent) proposal streams under the same public menus get the
     identical admit/deny pattern and spend: refusals carry no information about the secret."""
-    p1 = data.draw(st.lists(proposals, min_size=len(menus), max_size=len(menus)))
-    p2 = data.draw(st.lists(proposals, min_size=len(menus), max_size=len(menus)))
+    p1 = [_arm(p) for p in data.draw(st.lists(proposals, min_size=len(menus), max_size=len(menus)))]
+    p2 = [_arm(p) for p in data.draw(st.lists(proposals, min_size=len(menus), max_size=len(menus)))]
     l1, l2 = TranscriptLedger(B), TranscriptLedger(B)
     d1 = [l1.check_and_consume("p", m, p) for m, p in zip(menus, p1)]
     d2 = [l2.check_and_consume("p", m, p) for m, p in zip(menus, p2)]
@@ -124,20 +180,68 @@ def test_legacy_tracker_still_per_sink_pair() -> None:
     assert all(allowed)  # 8 bits out under a "1-bit" budget by rotating sinks
 
 
+def test_payload_count_nested_and_empty_composite() -> None:
+    empty = SchemaChannel.composite([])
+    assert payload_count(empty) == 1
+    nested = SchemaChannel.composite([empty, SchemaChannel.composite([BOOL, SchemaChannel.enum(["x", "y"])])])
+    universe = [
+        ([], [False, "x"]), ((), (False, "x")), ((), (False, "y")),
+        ((), (True, "x")), ([], (True, "y")), ((), (True, "z")), ("bad",),
+    ]
+    led = TranscriptLedger(16)
+    menu = {"c": nested}
+    emitted = {
+        led.check_and_consume("p", menu, ("c", v)).released
+        for v in universe
+        if nested.validate(v)
+    }
+    assert len(emitted) == payload_count(nested) == 4
+
+
 def test_ledger_rejects_malformed_channels_and_mutable_mapping() -> None:
     from collections.abc import Mapping as ABCMapping
 
+    class SubChannel(SchemaChannel):
+        def validate(self, payload: object) -> bool:
+            return True
+
+    class StatefulSet:
+        def __iter__(self):
+            return iter(("a",))
+
+        def __len__(self) -> int:
+            return 1
+
+        def __contains__(self, item: object) -> bool:
+            return True
+
+    class EvilKind(str):
+        pass
+
     for bad_ch in (
+        SubChannel.boolean(),
+        SchemaChannel("evil_kind", 1.0, 2, kind=EvilKind("boolean")),  # type: ignore[arg-type]
         SchemaChannel("bad_int", 0.0, 0, kind="int_range", int_bounds=(5, 3)),
         SchemaChannel("bool_int", 0.0, 0, kind="int_range", int_bounds=(False, True)),
+        SchemaChannel("list_int", 1.0, 2, kind="int_range", int_bounds=[0, 1]),  # type: ignore[arg-type]
         SchemaChannel("bad_bkt", 0.0, 0, kind="bucketed", num_buckets=0),
+        SchemaChannel("bool_bkt", 0.0, 1, kind="bucketed", num_buckets=True),
         SchemaChannel("bad_enum", 0.0, 0, kind="enum", allowed_values=frozenset()),
+        SchemaChannel("str_enum", 3.0, 8, kind="enum", allowed_values="abcdefgh"),  # type: ignore[arg-type]
+        SchemaChannel("dup_enum", 1.0, 2, kind="enum", allowed_values=["a", "a"]),  # type: ignore[arg-type]
+        SchemaChannel("set_enum", 1.0, 1, kind="enum", allowed_values={"a"}),  # type: ignore[arg-type]
+        SchemaChannel("st_enum", 1.0, 1, kind="enum", allowed_values=StatefulSet()),  # type: ignore[arg-type]
+        SchemaChannel("gen_comp", 1.0, 2, kind="composite", sub_channels=(ch for ch in (BOOL,))),  # type: ignore[arg-type]
+        SchemaChannel("list_comp", 1.0, 2, kind="composite", sub_channels=[BOOL]),  # type: ignore[arg-type]
+        SchemaChannel("sub_comp", 1.0, 2, kind="composite", sub_channels=(SubChannel.boolean(),)),
         SchemaChannel("bad_txt", 0.0, None, kind="free_text", max_chars=2, alphabet_size=1),
+        SchemaChannel("str_chars", 1.0, None, kind="free_text", max_chars=1, allowed_chars="ab"),  # type: ignore[arg-type]
+        SchemaChannel("set_chars", 1.0, None, kind="free_text", max_chars=1, allowed_chars={"a", "b"}),  # type: ignore[arg-type]
         SchemaChannel("surr_txt", 0.0, None, kind="free_text", max_chars=2, allowed_chars=frozenset({"a", "\ud800"})),
     ):
         with pytest.raises(ValueError):
             payload_count(bad_ch)
-    # Direct free_text with mismatched alphabet_size vs allowed_chars counts allowed_chars (what validate uses)
+    # Direct free_text with mismatched alphabet_size vs frozenset allowed_chars counts allowed_chars (what validate uses)
     mismatch = SchemaChannel("m", 1.0, None, kind="free_text", max_chars=1, alphabet_size=2, allowed_chars=frozenset("abc"))
     assert payload_count(mismatch) == 1 + 3
 
@@ -166,4 +270,36 @@ def test_ledger_rejects_malformed_channels_and_mutable_mapping() -> None:
     # First snapshot sees empty menu -> card=2, ("a", "v7") cannot sneak through as "emit"
     dec = led.check_and_consume("p", SneakyMenu(), ("a", "v7"))
     assert dec.outcome == "error" and dec.released is None and dec.charged_bits == 1.0
+
+
+def test_hostile_dunders_and_metaclass_proposals_never_raise() -> None:
+    menu = {
+        "b": BOOL,
+        "e": SchemaChannel.enum(["x", "y"]),
+        "i": SchemaChannel.int_range(0, 3),
+        "k": SchemaChannel.bucketed(3),
+        "t": SchemaChannel.unconstrained_text(max_chars=2, allowed_chars="ab"),
+        "c": SchemaChannel.composite([BOOL, SchemaChannel.composite([BOOL])]),
+    }
+    evil_proposals = [
+        _BOMB,
+        (_BOMB, True),
+        ("b", _BOMB),
+        ("e", _BOMB),
+        ("i", _BOMB),
+        ("k", _BOMB),
+        ("t", _BOMB),
+        ("c", _BOMB),
+        ("c", [_BOMB, [True]]),
+        ("c", (True, _BOMB)),
+        ("c", (True, (_BOMB,))),
+    ]
+    led = TranscriptLedger(128)
+    for i, prop in enumerate(evil_proposals, 1):
+        dec = led.check_and_consume("p", menu, prop)  # type: ignore[arg-type]
+        assert dec.outcome == "error" and dec.released is None and dec.sink_id is None
+        assert len(led.audit_log) == i
+        assert led.spent_bits("p") == pytest.approx(dec.spent_bits)
+
+
 

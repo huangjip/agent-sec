@@ -34,21 +34,24 @@ from .qif_budget import UNICODE_SCALAR_COUNT, SchemaChannel
 
 def payload_count(ch: SchemaChannel) -> int:
     """Exact number of payloads `ch.validate` accepts (distinct observable values)."""
-    if type(ch) is not SchemaChannel:
-        raise ValueError("channel must be a SchemaChannel")
+    if type(ch) is not SchemaChannel or type(ch.kind) is not str:
+        raise ValueError("channel must be an exact SchemaChannel with str kind")
     if ch.kind == "boolean":
         return 2
-    if ch.kind == "enum" and ch.allowed_values is not None:
-        n = sum(1 for v in ch.allowed_values if type(v) is str)
-        if n == len(ch.allowed_values) and n >= 1:
-            return n
-    if ch.kind == "int_range" and ch.int_bounds is not None and len(ch.int_bounds) == 2:
+    if (
+        ch.kind == "enum"
+        and type(ch.allowed_values) is frozenset
+        and len(ch.allowed_values) >= 1
+        and all(type(v) is str for v in ch.allowed_values)
+    ):
+        return len(ch.allowed_values)
+    if ch.kind == "int_range" and type(ch.int_bounds) is tuple and len(ch.int_bounds) == 2:
         lo, hi = ch.int_bounds
         if type(lo) is int and type(hi) is int and hi >= lo:
             return hi - lo + 1
     if ch.kind == "bucketed" and type(ch.num_buckets) is int and ch.num_buckets >= 1:
         return ch.num_buckets
-    if ch.kind == "composite" and ch.sub_channels is not None:
+    if ch.kind == "composite" and type(ch.sub_channels) is tuple:
         n = 1
         for sub in ch.sub_channels:
             n *= payload_count(sub)
@@ -56,13 +59,15 @@ def payload_count(ch: SchemaChannel) -> int:
     if ch.kind == "free_text" and type(ch.max_chars) is int and ch.max_chars >= 0:
         a: int | None = None
         if ch.allowed_chars is not None:
-            valid = {
-                c
-                for c in ch.allowed_chars
-                if type(c) is str and len(c) == 1 and not (0xD800 <= ord(c) <= 0xDFFF)
-            }
-            if len(valid) == len(ch.allowed_chars) and len(valid) >= 2:
-                a = len(valid)
+            if (
+                type(ch.allowed_chars) is frozenset
+                and len(ch.allowed_chars) >= 2
+                and all(
+                    type(c) is str and len(c) == 1 and not (0xD800 <= ord(c) <= 0xDFFF)
+                    for c in ch.allowed_chars
+                )
+            ):
+                a = len(ch.allowed_chars)
         elif type(ch.alphabet_size) is int and 2 <= ch.alphabet_size <= UNICODE_SCALAR_COUNT:
             a = ch.alphabet_size
         if a is not None:

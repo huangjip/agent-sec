@@ -161,7 +161,7 @@ The original 100-case `ai4privacy` diagnostic suite ([`eval/run_eval.py`](eval/r
 From the repository root:
 
 ```bash
-# 1. Unit + Hypothesis property tests (25 tests across test_qif.py and test_ledger.py)
+# 1. Unit + Hypothesis property tests (27 tests across test_qif.py and test_ledger.py)
 pytest -q tracks/03-counterfactual-qif/tests
 
 # 2. Machine-checked z3 proof of TranscriptLedger invariant & strategy-tree bound
