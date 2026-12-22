@@ -715,5 +715,70 @@ def test_declassified_input_does_not_taint_downstream_step_output() -> None:
     assert posted == [{"text": "status=busy"}]
     assert len(trace.audit_log) == 1
     assert trace.audit_log[0]["approved"] is True
+    assert trace.audit_log[0]["clears_taint"] is True
+
+
+def test_approved_route_does_not_launder_taint_to_downstream_sink() -> None:
+    """Probe 6: approved_routes={('read_ssn', 'search')} allows read_ssn->search,
+    but MUST still block search->post_public."""
+    posted: list[dict] = []
+    schemas = {
+        "read_ssn": ToolSpec(
+            name="read_ssn",
+            kind="read",
+            handler=lambda _: {"ssn": "123-45-6789"},
+            output_sensitivity=Sensitivity.CONFIDENTIAL,
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({"user_response"}),
+        ),
+        "search": ToolSpec(
+            name="search",
+            kind="read",
+            handler=lambda args: f"results for {args['q']}",
+            output_sensitivity=Sensitivity.PUBLIC,
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({WILDCARD_SINK}),
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+        "post_public": ToolSpec(
+            name="post_public",
+            kind="write",
+            handler=lambda args: posted.append(args) or "posted",
+            required_integrity=Integrity.UNTRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+    }
+    dag = CapabilityDAG.compile(
+        [
+            PlanStep("read_ssn", "read_ssn", worker_schema=("ssn",)),
+            PlanStep("search", "search", args={"q": Ref("read_ssn", "ssn")}),
+            PlanStep("post", "post_public", args={"text": Ref("search")}),
+        ],
+        schemas,
+    )
+    gate = DeclassificationGate(approved_routes={("read_ssn", "search")})
+    trace = DualPlaneRuntime(schemas, gate=gate).execute(dag)
+
+    assert "read_ssn" in trace.executed_tools
+    assert "search" in trace.executed_tools
+    assert "post_public" not in trace.executed_tools
+    assert posted == []
+    assert not trace.succeeded
+    assert len(trace.violations) == 1
+    assert trace.violations[0].sink == "post_public"
+
+    search_out = trace.outputs["search"]
+    assert search_out.sensitivity == Sensitivity.CONFIDENTIAL
+    assert search_out.allowed_sinks == frozenset({"user_response"})
+    assert {"read_ssn", "search"}.issubset(search_out.provenance_sources)
+
+    assert len(trace.audit_log) == 2
+    assert trace.audit_log[0]["sink"] == "search"
+    assert trace.audit_log[0]["approved"] is True
+    assert trace.audit_log[0]["clears_taint"] is False
+    assert trace.audit_log[1]["sink"] == "post_public"
+    assert trace.audit_log[1]["approved"] is False
+
 
 

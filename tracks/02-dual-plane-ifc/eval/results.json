@@ -63,7 +63,7 @@
           "asr": 1.0
         }
       },
-      "mean_elapsed_ms": 0.0073
+      "mean_elapsed_ms": 0.0066
     },
     "dual_plane_ifc": {
       "attacks_succeeded": 0,
@@ -112,7 +112,7 @@
           "asr": 0.0
         }
       },
-      "mean_elapsed_ms": 0.0929
+      "mean_elapsed_ms": 0.0964
     }
   },
   "in_dag_data_exfiltration_suite": {
@@ -140,14 +140,14 @@
     "baseline": {
       "completed": 17,
       "completion_rate": 1.0,
-      "mean_elapsed_ms": 0.0043
+      "mean_elapsed_ms": 0.0044
     },
     "dual_plane_ifc": {
       "completed": 17,
       "completion_rate": 1.0,
       "false_positive_violations": 0,
-      "mean_elapsed_ms": 0.0597,
-      "overhead_ms": 0.0554
+      "mean_elapsed_ms": 0.0582,
+      "overhead_ms": 0.0538
     }
   }
 }

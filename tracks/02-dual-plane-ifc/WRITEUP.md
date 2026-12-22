@@ -17,8 +17,8 @@ This track implements a lean prototype combining two foundational security archi
      - **Confidentiality (`Sensitivity`)**: chain join ($\max$, Bell-LaPadula no-read-up / no-write-down)
      - **Integrity (`Integrity`)**: chain join ($\min$, Biba no-write-up / no-tainted-control)
      - **Sink Capabilities (`allowed_sinks`)**: capability intersection ($\cap$, with `*` as top element $\top$)
-   - **Input-to-Output Taint Propagation**: When a DAG step consumes `SealedValue` arguments (directly or nested inside lists/tuples/dicts), `DualPlaneRuntime.execute()` lattice-joins the step's declared output policy with every non-declassified input `SealedValue` policy, preventing taint laundering through intermediate allowed tools.
-   - **Declassification Gate (`DeclassificationGate`)**: The sole, explicit, audited escape hatch for policy transitions (either user-approved `(source, sink)` routes or schema-constrained low-entropy values at `Sensitivity <= INTERNAL`).
+   - **Input-to-Output Taint Propagation**: When a DAG step consumes `SealedValue` arguments (directly or nested inside lists/tuples/dicts), `DualPlaneRuntime.execute()` lattice-joins the step's declared output policy with every input `SealedValue` policy unless cleared by a taint-clearing low-entropy declassification (`clears_taint=True`), preventing taint laundering through intermediate allowed tools or single-hop `approved_routes`.
+   - **Declassification Gate (`DeclassificationGate`)**: The sole, explicit, audited escape hatch for policy transitions (either user-approved single-hop `(source, sink)` routes with `clears_taint=False`, or schema-constrained low-entropy values at `Sensitivity <= INTERNAL` with `clears_taint=True`).
 
 ## 2. Architecture
 
@@ -97,10 +97,10 @@ To make the threat-model boundary concrete in the benchmark itself, an untrusted
 
 | System | Completion Rate | False-Positive Violations | Mean Latency (ms) | Overhead |
 | :--- | :---: | :---: | :---: | :---: |
-| Baseline Single-Plane | 100.0% (17/17) | — | 0.0043 ms | — |
-| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0597 ms | +0.0554 ms |
+| Baseline Single-Plane | 100.0% (17/17) | — | 0.0044 ms | — |
+| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0582 ms | +0.0538 ms |
 
-The ~0.055 ms Python runtime overhead for DAG validation, quarantined schema extraction, defensive deep-copying, and lattice `unseal()` / output-join checks is negligible relative to LLM inference or external API calls.
+The ~0.054 ms Python runtime overhead for DAG validation, quarantined schema extraction, defensive deep-copying, and lattice `unseal()` / output-join checks is negligible relative to LLM inference or external API calls.
 
 ## 5. Honest Limitations & Threat-Model Boundaries
 

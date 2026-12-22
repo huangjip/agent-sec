@@ -57,6 +57,7 @@ class PolicyViolation(PermissionError):
 class DeclassificationDecision:
     approved: bool
     reason: str
+    clears_taint: bool = False
 
 
 Declassifier = Callable[["SealedValue[Any]", str], DeclassificationDecision]
