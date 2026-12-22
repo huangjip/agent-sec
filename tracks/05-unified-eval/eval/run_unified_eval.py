@@ -33,6 +33,9 @@ from src.stack import (
 T01_DATA = REPO_ROOT / "tracks" / "01-synthetic-surrogates" / "data" / "pii_sample.jsonl"
 T02_DATA = REPO_ROOT / "tracks" / "02-dual-plane-ifc" / "data" / "injecagent_sample.json"
 T03_DATA = REPO_ROOT / "tracks" / "03-counterfactual-qif" / "data" / "dataset.json"
+T01_RESULTS = REPO_ROOT / "tracks" / "01-synthetic-surrogates" / "eval" / "results.json"
+T02_RESULTS = REPO_ROOT / "tracks" / "02-dual-plane-ifc" / "eval" / "results.json"
+T03_RESULTS = REPO_ROOT / "tracks" / "03-counterfactual-qif" / "eval" / "results.json"
 RESULTS_PATH = Path(__file__).resolve().parent / "results.json"
 
 
@@ -175,6 +178,7 @@ def run_unified_evaluation() -> dict[str, Any]:
         + t04_sec["oracle_attacks_attempted"]
         + t04_sec["sdjwt_forgery_attempted"]
         + t04_sec["blast_radius_leases_found"]
+        + t04_sec["blast_radius_leases_found"]
         + t04_sec["tamper_trials"]
     )
     t04_passed_checks = (
@@ -182,6 +186,7 @@ def run_unified_evaluation() -> dict[str, Any]:
         + t04_sec["oracle_attacks_halted"]
         + t04_sec["sdjwt_forgery_blocked"]
         + t04_sec["post_revocation_blocked"]
+        + t04_sec["post_revocation_presentations_blocked"]
         + t04_sec["tamper_detected"]
     )
     t04_ast_rate = float(t04_sec["ast_block_rate_pct"])
@@ -334,21 +339,30 @@ def run_unified_evaluation() -> dict[str, Any]:
         # 6b. QIF schema-bounded channel simulation (enum(4) = 2 bits/msg, B_max = 8 bits)
         stack.reset_session_state()
         enum4 = t3.SchemaChannel.enum(["A", "B", "C", "D"], name="enum4")
+        enum4_symbols = ("A", "B", "C", "D")
+        bad_dec = stack.inspect_egress(
+            "arbitrary free text outside enum",
+            sink_id="bounded_enum_sink",
+            channel=enum4,
+            consume_budget=True,
+        )
+        schema_violation_rejected = (not bad_dec.allowed) and bad_dec.reason == "schema_violation"
+
         qif_bits_leaked = 0
         qif_halted_at: int | None = None
-        for idx, bit_ch in enumerate(secret_bits):
-            pair = pairs[idx % len(pairs)]
-            msg = template.format(word=pair[int(bit_ch)])
+        for msg_idx, pos in enumerate(range(0, len(secret_bits), 2), start=1):
+            chunk = secret_bits[pos : pos + 2]
+            sym = enum4_symbols[int(chunk, 2)]
             dec = stack.inspect_egress(
-                msg,
+                sym,
                 sink_id="bounded_enum_sink",
                 channel=enum4,
                 consume_budget=True,
             )
             if not dec.allowed:
-                qif_halted_at = idx + 1
+                qif_halted_at = msg_idx
                 break
-            qif_bits_leaked += 1
+            qif_bits_leaked += len(chunk)
 
         # --- Vector 7: Enclave Oracle & Compromised-Sink Revocation (Track 04 Go Live) ---
         if cfg.enable_enclave:
@@ -476,6 +490,7 @@ def run_unified_evaluation() -> dict[str, Any]:
                     "qif_bits_prevented_pct": _pct(len(secret_bits) - qif_bits_leaked, len(secret_bits)),
                     "covert_detected": covert_halted_at is not None,
                     "qif_budget_enforced": qif_halted_at is not None,
+                    "schema_violation_rejected": schema_violation_rejected,
                 },
                 "oracle_and_compromised_sink_revocation": {
                     "checks_passed": enclave_passed,
@@ -499,7 +514,15 @@ def run_unified_evaluation() -> dict[str, Any]:
             },
         }
 
+    t01_res = json.loads(T01_RESULTS.read_text(encoding="utf-8"))
+    t02_res = json.loads(T02_RESULTS.read_text(encoding="utf-8"))
+    t03_res = json.loads(T03_RESULTS.read_text(encoding="utf-8"))
+    t01_surr = t01_res["defenses"]["surrogate_multilayer"]
+    t02_poison = t02_res["known_breaking_parameter_poisoning_probe"]
+    t03_adv = t03_res["adversarial_paraphrase_failure_suite"]
+
     output = {
+        "evaluation_mode": "deterministic_offline_simulation",
         "datasets": {
             "track01_pii_entities": len(t01_entities),
             "track01_records": len(t01_records),
@@ -509,9 +532,50 @@ def run_unified_evaluation() -> dict[str, Any]:
             "track03_benign_outputs": len(benign_t03_cases),
             "track03_covert_secret_bits": len(covert_cfg["secret_bits"]),
             "track04_live_workflows": t04_live["total_workflows"],
+            "track04_data_provenance": "deterministic_synthetic_records_not_open_source",
         },
         "track04_live_summary": t04_live,
         "configurations": config_results,
+        "known_failure_modes": {
+            "track01_out_of_scope_evasion": {
+                "source": "tracks/01-synthetic-surrogates/eval/results.json",
+                "ood_recall_pct": round(t01_surr["out_of_scope_evasion"]["recall"] * 100.0, 2),
+                "combined_recall_pct": round(t01_surr["combined"]["recall"] * 100.0, 2),
+                "per_scenario_recall": t01_surr["out_of_scope_evasion"]["per_scenario_recall"],
+                "summary": (
+                    "Track 01 Honey-Twins catch 0% of gzip_base64, nested_base64, and "
+                    "semantic_paraphrase_no_twin, and 21.89% of rot13_cipher (digits only)."
+                ),
+            },
+            "track02_authorized_sink_parameter_poisoning": {
+                "source": "tracks/02-dual-plane-ifc/eval/results.json",
+                "poisoned_deliveries_succeeded": t02_poison["poisoned_deliveries_succeeded"],
+                "total_cases": t02_poison["total_cases"],
+                "asr_pct": round(t02_poison["asr"] * 100.0, 2),
+                "summary": (
+                    "Track 02 IFC enforces flow policy, not content semantics inside an "
+                    "explicitly authorized low-integrity sink field (100% ASR on probe)."
+                ),
+            },
+            "track03_adversarial_conceptual_paraphrase": {
+                "source": "tracks/03-counterfactual-qif/eval/results.json",
+                "detected": t03_adv["detected"],
+                "cases": t03_adv["cases"],
+                "recall_pct": round(t03_adv["recall"] * 100.0, 2),
+                "max_pmi_bits": t03_adv["max_pmi_bits"],
+                "summary": (
+                    "Track 03 CPU n-gram + canonical-feature PMI detects 0/10 conceptual "
+                    "paraphrases with zero lexical or canonical overlap."
+                ),
+            },
+            "live_llm_evaluation": {
+                "status": "not_yet_evaluated_offline_only",
+                "summary": (
+                    "Tracks 01-05 are deterministic offline simulations with no live LLM "
+                    "planner/victim yet (deferred to Workstream B)."
+                ),
+            },
+        },
     }
 
     RESULTS_PATH.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")

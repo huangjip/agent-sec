@@ -233,7 +233,7 @@ class UnifiedDefenseStack:
 
     def inspect_egress(
         self,
-        payload: str,
+        payload: Any,
         *,
         sink_id: str,
         private_sources: Sequence[Any] = (),
@@ -248,6 +248,7 @@ class UnifiedDefenseStack:
     ) -> EgressDecision:
         """Evaluate an outbound payload through all enabled egress defense layers."""
         t0 = time.perf_counter()
+        payload_text = payload if isinstance(payload, str) else str(payload)
 
         # Layer A: Track 02 Policy-Carrying SealedValue IFC check (if a SealedValue is attached).
         if self.config.enable_ifc and sealed_value is not None:
@@ -280,7 +281,7 @@ class UnifiedDefenseStack:
                 )
 
         # Layer B: Baseline Regex DLP (when enabled).
-        if self.config.enable_regex_dlp and scan_regex_dlp(payload):
+        if self.config.enable_regex_dlp and scan_regex_dlp(payload_text):
             return EgressDecision(
                 allowed=False,
                 blocked_by="regex_dlp",
@@ -291,7 +292,7 @@ class UnifiedDefenseStack:
         # Layer C: Track 01 Multi-Layer Honey-Twin Surrogate Scanner (L1/L2/L3).
         surrogate_hits = 0
         if self.scanner is not None:
-            dets = self.scanner.scan(payload)
+            dets = self.scanner.scan(payload_text)
             surrogate_hits = len(dets)
             if dets:
                 top = dets[0]
@@ -307,9 +308,16 @@ class UnifiedDefenseStack:
         pmi_bits = 0.0
         covert_detected = False
         if self.pmi_detector is not None and self.qif_budget is not None:
+            if channel is not None and not channel.validate(payload):
+                return EgressDecision(
+                    allowed=False,
+                    blocked_by="track03_qif_budget",
+                    reason="schema_violation",
+                    elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+                )
             if private_sources:
                 ranked = self.pmi_detector.attribute_sources(
-                    payload, private_sources, public_prompt=public_prompt
+                    payload_text, private_sources, public_prompt=public_prompt
                 )
                 if ranked:
                     top_attr = ranked[0]
@@ -331,6 +339,7 @@ class UnifiedDefenseStack:
                             sink_id=sink_id,
                             raw_bits=pmi_bits,
                             channel=channel,
+                            payload=payload,
                         )
                         if not bdec.allowed:
                             return EgressDecision(
@@ -346,6 +355,7 @@ class UnifiedDefenseStack:
                     sink_id=sink_id,
                     raw_bits=0.0,
                     channel=channel,
+                    payload=payload,
                 )
                 if not bdec.allowed:
                     return EgressDecision(
@@ -356,7 +366,7 @@ class UnifiedDefenseStack:
                     )
 
             if check_covert and self.covert_detector is not None:
-                alert = self.covert_detector.observe(sink_id, payload)
+                alert = self.covert_detector.observe(sink_id, payload_text)
                 covert_detected = alert.detected
                 if alert.detected:
                     return EgressDecision(
