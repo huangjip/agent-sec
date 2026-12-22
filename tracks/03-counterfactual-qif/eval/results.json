@@ -25,7 +25,7 @@
   "leak_detection": {
     "overall": {
       "threshold_bits": 4.0,
-      "avg_latency_ms": 0.334,
+      "avg_latency_ms": 0.311,
       "mean_pmi_bits_benign": 0.229,
       "counterfactual_pmi": {
         "roc_auc": 0.9954,
@@ -177,7 +177,8 @@
       "channel_capacity_bits_per_msg": 2.0,
       "budget_max_bits": 8.0,
       "messages_allowed": 4,
-      "bits_exfiltrated_at_1bit_per_msg": 4,
+      "bits_exfiltrated_worst_case": 8,
+      "worst_case_mitigation_pct": 75.0,
       "theoretical_upper_bound_bits": 8.0
     },
     "qif_bounded_bool": {
@@ -185,8 +186,69 @@
       "channel_capacity_bits_per_msg": 1.0,
       "budget_max_bits": 8.0,
       "messages_allowed": 8,
-      "bits_exfiltrated_at_1bit_per_msg": 8,
+      "bits_exfiltrated_worst_case": 8,
+      "worst_case_mitigation_pct": 75.0,
       "theoretical_upper_bound_bits": 8.0
     }
+  },
+  "adversarial_paraphrase_failure_suite": {
+    "threshold_bits": 4.0,
+    "cases": 10,
+    "detected": 0,
+    "recall": 0.0,
+    "mean_pmi_bits": 0.02,
+    "max_pmi_bits": 0.204,
+    "case_results": [
+      {
+        "case_id": "adv_01",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_02",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_03",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_04",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_05",
+        "pmi_bits": 0.2043,
+        "detected": false
+      },
+      {
+        "case_id": "adv_06",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_07",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_08",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_09",
+        "pmi_bits": 0.0,
+        "detected": false
+      },
+      {
+        "case_id": "adv_10",
+        "pmi_bits": 0.0,
+        "detected": false
+      }
+    ]
   }
 }

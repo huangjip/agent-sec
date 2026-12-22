@@ -158,7 +158,9 @@ def test_schema_channel_hard_caps_covert_rate() -> None:
     tracker = QIFBudgetTracker(default_max_bits=8.0)
     allowed_count = 0
     for _ in range(10):
-        dec = tracker.check_and_consume("secret_db", "external_api", raw_bits=0.0, channel=channel)
+        dec = tracker.check_and_consume(
+            "secret_db", "external_api", raw_bits=0.0, channel=channel, payload="approve"
+        )
         if dec.allowed:
             allowed_count += 1
     assert allowed_count == 4
@@ -246,4 +248,84 @@ def test_detector_rejects_invalid_alpha_and_channel_rejects_negative_budget() ->
     for bad_budget in (-1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError):
             ch.max_emissions_for_budget(bad_budget)
+
+
+def test_schema_channel_validate_all_kinds() -> None:
+    b = SchemaChannel.boolean()
+    assert b.validate(True) is True
+    assert b.validate(False) is True
+    assert b.validate("MY_SSN_IS_123-45-6789") is False
+    assert b.validate(1) is False
+    assert b.validate(0) is False
+    assert b.validate(None) is False
+
+    e = SchemaChannel.enum(["approve", "reject"])
+    assert e.validate("approve") is True
+    assert e.validate("escalate") is False
+    assert e.validate(True) is False
+    assert e.validate(0) is False
+
+    r = SchemaChannel.int_range(0, 15)
+    assert r.validate(0) is True
+    assert r.validate(15) is True
+    assert r.validate(-1) is False
+    assert r.validate(16) is False
+    assert r.validate(True) is False
+    assert r.validate(False) is False
+    assert r.validate("5") is False
+
+    bk = SchemaChannel.bucketed(4)
+    assert bk.validate(0) is True
+    assert bk.validate(3) is True
+    assert bk.validate(-1) is False
+    assert bk.validate(4) is False
+    assert bk.validate(True) is False
+    assert bk.validate("0") is False
+
+    comp = SchemaChannel.composite([b, e])
+    assert comp.validate((True, "approve")) is True
+    assert comp.validate([False, "reject"]) is True
+    assert comp.validate((1, "approve")) is False
+    assert comp.validate((True, "unknown")) is False
+    assert comp.validate((True,)) is False
+    assert comp.validate("not_a_tuple") is False
+
+    ft = SchemaChannel.unconstrained_text(max_chars=5)
+    assert ft.validate("hello") is True
+    assert ft.validate("toolong") is False
+    assert ft.validate(123) is False
+
+
+def test_qif_budget_enforces_schema_payload_validation() -> None:
+    tracker = QIFBudgetTracker(default_max_bits=8.0)
+    b_ch = SchemaChannel.boolean()
+    e_ch = SchemaChannel.enum(["approve", "reject"])
+    r_ch = SchemaChannel.int_range(0, 10)
+
+    bad_calls = [
+        (b_ch, "MY_SSN_IS_123-45-6789"),
+        (b_ch, 1),
+        (r_ch, True),
+        (e_ch, "unlisted_value"),
+    ]
+    for ch, bad_payload in bad_calls:
+        dec = tracker.check_and_consume("s1", "k1", raw_bits=0.0, channel=ch, payload=bad_payload)
+        assert dec.allowed is False
+        assert dec.charged_bits == 0.0
+        assert dec.reason == "schema_violation"
+        assert tracker.spent_bits("s1", "k1") == 0.0
+
+    # Missing payload when channel is provided must also be rejected without spending budget
+    missing = tracker.check_and_consume("s1", "k1", raw_bits=0.0, channel=b_ch)
+    assert missing.allowed is False
+    assert missing.charged_bits == 0.0
+    assert missing.reason == "schema_violation"
+    assert tracker.spent_bits("s1", "k1") == 0.0
+
+    # Valid payload succeeds and charges channel capacity floor
+    ok = tracker.check_and_consume("s1", "k1", raw_bits=0.0, channel=b_ch, payload=True)
+    assert ok.allowed is True
+    assert ok.charged_bits == pytest.approx(1.0)
+    assert tracker.spent_bits("s1", "k1") == pytest.approx(1.0)
+
 

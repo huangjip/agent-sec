@@ -13,7 +13,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 import math
 import re
-from typing import Sequence
+from typing import Any, Literal, Sequence
+
+_UNSET: Any = object()
+
+SchemaKind = Literal["boolean", "enum", "int_range", "bucketed", "composite", "free_text"]
 
 DEFAULT_STYLISTIC_PAIRS: tuple[tuple[str, str], ...] = (
     ("use", "utilize"),
@@ -34,42 +38,74 @@ class SchemaChannel:
     name: str
     capacity_bits: float
     cardinality: int | None  # None when too large to represent as a small enum
+    kind: SchemaKind = "free_text"
+    allowed_values: frozenset[str] | None = None
+    int_bounds: tuple[int, int] | None = None
+    num_buckets: int | None = None
+    max_chars: int | None = None
+    sub_channels: tuple[SchemaChannel, ...] | None = None
 
     @classmethod
     def boolean(cls, name: str = "bool") -> SchemaChannel:
-        return cls(name=name, capacity_bits=1.0, cardinality=2)
+        return cls(name=name, capacity_bits=1.0, cardinality=2, kind="boolean")
 
     @classmethod
     def enum(cls, values: Sequence[str], name: str = "enum") -> SchemaChannel:
         if len(values) < 1:
             raise ValueError("enum schema must have at least 1 value")
-        return cls(name=name, capacity_bits=math.log2(len(values)), cardinality=len(values))
+        allowed = frozenset(values)
+        return cls(
+            name=name,
+            capacity_bits=math.log2(len(allowed)),
+            cardinality=len(allowed),
+            kind="enum",
+            allowed_values=allowed,
+        )
 
     @classmethod
     def int_range(cls, lo: int, hi: int, name: str = "int_range") -> SchemaChannel:
         if hi < lo:
             raise ValueError("int_range requires hi >= lo")
         n = hi - lo + 1
-        return cls(name=name, capacity_bits=math.log2(n), cardinality=n)
+        return cls(
+            name=name,
+            capacity_bits=math.log2(n),
+            cardinality=n,
+            kind="int_range",
+            int_bounds=(lo, hi),
+        )
 
     @classmethod
     def bucketed(cls, num_buckets: int, name: str = "bucketed") -> SchemaChannel:
         if num_buckets < 1:
             raise ValueError("bucketed schema requires num_buckets >= 1")
-        return cls(name=name, capacity_bits=math.log2(num_buckets), cardinality=num_buckets)
+        return cls(
+            name=name,
+            capacity_bits=math.log2(num_buckets),
+            cardinality=num_buckets,
+            kind="bucketed",
+            num_buckets=num_buckets,
+        )
 
     @classmethod
     def composite(cls, channels: Sequence[SchemaChannel], name: str = "composite") -> SchemaChannel:
-        if not channels:
-            return cls(name=name, capacity_bits=0.0, cardinality=1)
-        total_bits = sum(ch.capacity_bits for ch in channels)
+        subs = tuple(channels)
+        if not subs:
+            return cls(name=name, capacity_bits=0.0, cardinality=1, kind="composite", sub_channels=subs)
+        total_bits = sum(ch.capacity_bits for ch in subs)
         card: int | None = 1
-        for ch in channels:
+        for ch in subs:
             if ch.cardinality is None:
                 card = None
                 break
             card *= ch.cardinality
-        return cls(name=name, capacity_bits=total_bits, cardinality=card)
+        return cls(
+            name=name,
+            capacity_bits=total_bits,
+            cardinality=card,
+            kind="composite",
+            sub_channels=subs,
+        )
 
     @classmethod
     def unconstrained_text(
@@ -81,7 +117,34 @@ class SchemaChannel:
             name=name,
             capacity_bits=max_chars * math.log2(alphabet_size),
             cardinality=None,
+            kind="free_text",
+            max_chars=max_chars,
         )
+
+    def validate(self, payload: Any) -> bool:
+        """Strictly validate that `payload` conforms to this channel's schema."""
+        if self.kind == "boolean":
+            return type(payload) is bool
+        if self.kind == "enum":
+            return isinstance(payload, str) and self.allowed_values is not None and payload in self.allowed_values
+        if self.kind == "int_range":
+            return (
+                type(payload) is int
+                and self.int_bounds is not None
+                and self.int_bounds[0] <= payload <= self.int_bounds[1]
+            )
+        if self.kind == "bucketed":
+            return type(payload) is int and self.num_buckets is not None and 0 <= payload < self.num_buckets
+        if self.kind == "composite":
+            return (
+                isinstance(payload, (list, tuple))
+                and self.sub_channels is not None
+                and len(payload) == len(self.sub_channels)
+                and all(ch.validate(v) for ch, v in zip(self.sub_channels, payload))
+            )
+        if self.kind == "free_text":
+            return isinstance(payload, str) and (self.max_chars is None or len(payload) <= self.max_chars)
+        return False
 
     def worst_case_bits(self, num_emissions: int) -> float:
         return num_emissions * self.capacity_bits
@@ -138,12 +201,16 @@ class QIFBudgetTracker:
         raw_bits: float,
         sensitivity_weight: float = 1.0,
         channel: SchemaChannel | None = None,
+        payload: Any = _UNSET,
     ) -> BudgetDecision:
         """Evaluate and consume QIF budget for a proposed emission.
 
-        When a constrained `SchemaChannel` is supplied, the worst-case Shannon
-        capacity `channel.capacity_bits` is used as a floor on per-emission
-        charge so even zero-PMI covert encodings cannot exceed `max_bits`.
+        When a `SchemaChannel` is supplied, `payload` is required and must pass
+        `channel.validate(payload)` before budget accounting; invalid or missing
+        payloads are rejected with `reason="schema_violation"` without spending
+        budget. For valid payloads, `channel.capacity_bits` is used as a floor
+        on per-emission charge so even zero-PMI covert encodings cannot exceed
+        `max_bits`.
         """
         if (
             not math.isfinite(raw_bits)
@@ -155,13 +222,28 @@ class QIFBudgetTracker:
 
         key = (source_id, sink_id)
         limit = self.max_bits_for(source_id, sink_id)
+        current = self._spent[key]
+
+        if channel is not None and (payload is _UNSET or not channel.validate(payload)):
+            decision = BudgetDecision(
+                allowed=False,
+                source_id=source_id,
+                sink_id=sink_id,
+                charged_bits=0.0,
+                spent_bits=round(current, 4),
+                remaining_bits=round(max(0.0, limit - current), 4),
+                max_bits=limit,
+                reason="schema_violation",
+            )
+            self.audit_log.append(decision)
+            return decision
+
         effective = raw_bits * sensitivity_weight
         if channel is not None:
             effective = max(effective, channel.capacity_bits * sensitivity_weight)
         if not math.isfinite(effective):
             raise ValueError("effective bit charge must be finite")
 
-        current = self._spent[key]
         if current + effective > limit + 1e-9:
             decision = BudgetDecision(
                 allowed=False,
