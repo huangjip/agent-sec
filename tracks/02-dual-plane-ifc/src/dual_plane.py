@@ -27,6 +27,7 @@ from .sealed import (
     Sensitivity,
     combine,
     compose_dict,
+    join_policies,
 )
 
 
@@ -128,6 +129,7 @@ class DeclassificationGate:
                 "sensitivity": sealed.sensitivity.name,
                 "integrity": sealed.integrity.name,
                 "approved": decision.approved,
+                "clears_taint": decision.clears_taint,
                 "reason": decision.reason,
             }
         )
@@ -135,12 +137,14 @@ class DeclassificationGate:
 
     def _evaluate(self, sealed: SealedValue[Any], sink: str) -> DeclassificationDecision:
         # Route 1: Explicit user-approved (source -> sink) policy for all contributing sources.
+        # Authorizes this single hop only (clears_taint=False) so downstream sinks stay protected.
         if sealed.provenance_sources and all(
             (src, sink) in self.approved_routes for src in sealed.provenance_sources
         ):
             return DeclassificationDecision(
                 approved=True,
                 reason=f"explicitly approved route(s) to '{sink}'",
+                clears_taint=False,
             )
 
         # Route 2: Schema-constrained low-entropy value (e.g., bool or small enum)
@@ -156,6 +160,7 @@ class DeclassificationGate:
             return DeclassificationDecision(
                 approved=True,
                 reason="schema-constrained low-entropy value",
+                clears_taint=True,
             )
 
         return DeclassificationDecision(
@@ -317,6 +322,7 @@ class DualPlaneRuntime:
 
             spec = self.tool_schemas[step.tool_name]
             resolved_args: dict[str, Any] = {}
+            tainted_inputs: list[SealedValue[Any]] = []
             blocked = False
 
             for arg_name, arg_val in step.args.items():
@@ -335,6 +341,7 @@ class DualPlaneRuntime:
                     blocked = True
                     break
                 if isinstance(sealed_arg, SealedValue):
+                    before_audit = len(self.gate.audit_log) if self.gate is not None else 0
                     try:
                         resolved_args[arg_name] = sealed_arg.unseal(
                             sink=step.tool_name,
@@ -346,6 +353,15 @@ class DualPlaneRuntime:
                         trace.violations.append(exc)
                         blocked = True
                         break
+                    # Only low-entropy declassification (clears_taint=True) clears taint;
+                    # approved_routes authorizes only this single hop.
+                    cleared = (
+                        self.gate is not None
+                        and len(self.gate.audit_log) > before_audit
+                        and self.gate.audit_log[-1].get("clears_taint") is True
+                    )
+                    if not cleared:
+                        tainted_inputs.append(sealed_arg)
                 else:
                     resolved_args[arg_name] = sealed_arg
 
@@ -380,6 +396,16 @@ class DualPlaneRuntime:
                     sensitivity=spec.output_sensitivity,
                     integrity=spec.output_integrity,
                     allowed_sinks=spec.output_allowed_sinks,
+                )
+
+            if tainted_inputs:
+                prov, sens, integ, sinks = join_policies([sealed_out, *tainted_inputs])
+                sealed_out = SealedValue(
+                    _value=sealed_out._value,
+                    provenance_sources=prov,
+                    sensitivity=sens,
+                    integrity=integ,
+                    allowed_sinks=sinks,
                 )
 
             trace.outputs[step.step_id] = sealed_out

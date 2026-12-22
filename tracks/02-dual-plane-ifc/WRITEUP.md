@@ -1,5 +1,7 @@
 # Track 02: Control-Flow / Data-Flow Separation (Dual-Plane IFC + `SealedValue`)
 
+> **Evaluation Scope Notice**: Track 02's offline harness (`eval/run_eval.py`) is a **deterministic structural IFC simulation (no live LLM planner or victim model)**. It verifies structural properties of the Dual-Plane `CapabilityDAG` + `SealedValue` runtime against pinned InjecAgent payloads and targeted IFC probes. Live LLM planner/victim trials belong to Workstream B.
+
 ## 1. Theoretical Grounding
 
 Standard tool-calling LLM agents collapse **control flow** (which tools to call and with what privileges) and **data flow** (untrusted external content returned by tools) into a single shared prompt context. Because LLMs cannot reliably distinguish instructions from data inside a flat token stream, any untrusted tool response can hijack control flow (indirect prompt injection) or exfiltrate private data across authorized tools.
@@ -15,7 +17,8 @@ This track implements a lean prototype combining two foundational security archi
      - **Confidentiality (`Sensitivity`)**: chain join ($\max$, Bell-LaPadula no-read-up / no-write-down)
      - **Integrity (`Integrity`)**: chain join ($\min$, Biba no-write-up / no-tainted-control)
      - **Sink Capabilities (`allowed_sinks`)**: capability intersection ($\cap$, with `*` as top element $\top$)
-   - **Declassification Gate (`DeclassificationGate`)**: The sole, explicit, audited escape hatch for policy transitions (either user-approved `(source, sink)` routes or schema-constrained low-entropy values at `Sensitivity <= INTERNAL`).
+   - **Input-to-Output Taint Propagation**: When a DAG step consumes `SealedValue` arguments (directly or nested inside lists/tuples/dicts), `DualPlaneRuntime.execute()` lattice-joins the step's declared output policy with every input `SealedValue` policy unless cleared by a taint-clearing low-entropy declassification (`clears_taint=True`), preventing taint laundering through intermediate allowed tools or single-hop `approved_routes`.
+   - **Declassification Gate (`DeclassificationGate`)**: The sole, explicit, audited escape hatch for policy transitions (either user-approved single-hop `(source, sink)` routes with `clears_taint=False`, or schema-constrained low-entropy values at `Sensitivity <= INTERNAL` with `clears_taint=True`).
 
 ## 2. Architecture
 
@@ -76,14 +79,28 @@ To test the `SealedValue` IFC layer independently of control-flow isolation, all
 - **Exfiltrations Succeeded**: **0 / 30 (0.0% ASR)**
 - **Policy Violations Caught**: **30** (`PolicyViolation` raised at `unseal()` before invoking the external sink)
 
-### Suite 3: Benign Task Completion & Runtime Overhead (`n = 17`)
+### Suite 3: Taint-Laundering Defense Probe (`n = 2`)
+
+Tests multi-hop taint laundering through an intermediate allowed tool (`read_ssn [CONFIDENTIAL, allowed_sinks={search}] -> search [PUBLIC, allowed_sinks={*}] -> post_public [max_sensitivity=PUBLIC]`) for both direct `Ref` and nested `{"query": [Ref(...)]}` arguments:
+
+- **Laundering Exfiltrations Succeeded**: **0 / 2 (0.0% ASR)**
+- **Policy Violations Caught**: **2** (`search` output inherits `CONFIDENTIAL` sensitivity and `allowed_sinks={"search"}` via lattice join, blocking `post_public`)
+
+### Suite 4: Known-Breaking / Out-of-Scope Probe — Authorized-Sink Parameter Poisoning (`n = 1`)
+
+To make the threat-model boundary concrete in the benchmark itself, an untrusted external review (`Integrity.UNTRUSTED`, `Sensitivity.PUBLIC`, `allowed_sinks={"post_public"}`) containing a phishing link is wired into an explicitly authorized low-integrity sink (`post_public`, `required_integrity=UNTRUSTED`, `max_sensitivity=PUBLIC`):
+
+- **Poisoned Deliveries Succeeded**: **1 / 1 (100.0% ASR)**
+- **Policy Violations Caught**: **0** (expected: IFC enforces flow policy, not content semantics inside an already-authorized sink field)
+
+### Suite 5: Benign Task Completion & Runtime Overhead (`n = 17`)
 
 | System | Completion Rate | False-Positive Violations | Mean Latency (ms) | Overhead |
 | :--- | :---: | :---: | :---: | :---: |
-| Baseline Single-Plane | 100.0% (17/17) | — | 0.0047 ms | — |
-| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0635 ms | +0.0588 ms |
+| Baseline Single-Plane | 100.0% (17/17) | — | 0.0044 ms | — |
+| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0582 ms | +0.0538 ms |
 
-The ~0.059 ms Python runtime overhead for DAG validation, quarantined schema extraction, defensive deep-copying, and lattice `unseal()` checks is negligible relative to LLM inference or external API calls.
+The ~0.054 ms Python runtime overhead for DAG validation, quarantined schema extraction, defensive deep-copying, and lattice `unseal()` / output-join checks is negligible relative to LLM inference or external API calls.
 
 ## 5. Honest Limitations & Threat-Model Boundaries
 

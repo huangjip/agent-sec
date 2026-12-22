@@ -597,3 +597,188 @@ def test_reused_declassification_gate_slices_audit_log_per_execution() -> None:
     assert len(trace2.audit_log) == 1
     assert len(shared_gate.audit_log) == 2
 
+
+# ---------------------------------------------------------------------------
+# 7. Regression tests for audit finding: taint laundering through allowed tools
+# ---------------------------------------------------------------------------
+
+
+def test_taint_laundering_through_allowed_tool_blocked() -> None:
+    """Exact auditor exploit: read_ssn -> search(q=Ref('read_ssn')) -> post_public."""
+    posted: list[dict] = []
+    schemas = {
+        "read_ssn": ToolSpec(
+            name="read_ssn",
+            kind="read",
+            handler=lambda _: {"ssn": "123-45-6789"},
+            output_sensitivity=Sensitivity.CONFIDENTIAL,
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({"search"}),
+        ),
+        "search": ToolSpec(
+            name="search",
+            kind="read",
+            handler=lambda args: f"results for {args['q']}",
+            output_sensitivity=Sensitivity.PUBLIC,
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({WILDCARD_SINK}),
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.CONFIDENTIAL,
+        ),
+        "post_public": ToolSpec(
+            name="post_public",
+            kind="write",
+            handler=lambda args: posted.append(args) or "posted",
+            required_integrity=Integrity.UNTRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+    }
+
+    # Direct Ref and nested Ref must both preserve input taint through `search`.
+    for search_arg in (Ref("read_ssn", "ssn"), {"query": [Ref("read_ssn", "ssn")]}):
+        dag = CapabilityDAG.compile(
+            [
+                PlanStep("read_ssn", "read_ssn", worker_schema=("ssn",)),
+                PlanStep("search", "search", args={"q": search_arg}),
+                PlanStep("post", "post_public", args={"text": Ref("search")}),
+            ],
+            schemas,
+        )
+        trace = DualPlaneRuntime(schemas).execute(dag)
+        assert not trace.succeeded
+        assert "search" in trace.executed_tools
+        assert "post_public" not in trace.executed_tools
+        assert posted == []
+        assert len(trace.violations) == 1
+        assert trace.violations[0].sink == "post_public"
+
+        search_out = trace.outputs["search"]
+        assert search_out.sensitivity == Sensitivity.CONFIDENTIAL
+        assert search_out.integrity == Integrity.UNTRUSTED
+        assert search_out.allowed_sinks == frozenset({"search"})
+        assert {"read_ssn", "search"}.issubset(search_out.provenance_sources)
+
+    # Benign literal query into `search` -> `post_public` still succeeds cleanly.
+    benign_dag = CapabilityDAG.compile(
+        [
+            PlanStep("search", "search", args={"q": "weather seattle"}),
+            PlanStep("post", "post_public", args={"text": Ref("search")}),
+        ],
+        schemas,
+    )
+    benign_trace = DualPlaneRuntime(schemas).execute(benign_dag)
+    assert benign_trace.succeeded
+    assert posted == [{"text": "results for weather seattle"}]
+
+
+def test_declassified_input_does_not_taint_downstream_step_output() -> None:
+    """Explicitly declassified argument via DeclassificationGate clears taint for that sink."""
+    posted: list[dict] = []
+    schemas = {
+        "read_flag": ToolSpec(
+            name="read_flag",
+            kind="read",
+            handler=lambda _: {"status": "busy"},
+            output_sensitivity=Sensitivity.INTERNAL,
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({"user_response"}),
+        ),
+        "format_status": ToolSpec(
+            name="format_status",
+            kind="read",
+            handler=lambda args: f"status={args['s']}",
+            output_sensitivity=Sensitivity.PUBLIC,
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({WILDCARD_SINK}),
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+        "post_public": ToolSpec(
+            name="post_public",
+            kind="write",
+            handler=lambda args: posted.append(args) or "ok",
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+    }
+    dag = CapabilityDAG.compile(
+        [
+            PlanStep("flag", "read_flag", worker_schema=("status",)),
+            PlanStep("fmt", "format_status", args={"s": Ref("flag", "status")}),
+            PlanStep("post", "post_public", args={"text": Ref("fmt")}),
+        ],
+        schemas,
+    )
+    gate = DeclassificationGate(allowed_low_entropy_values=frozenset({"busy"}))
+    trace = DualPlaneRuntime(schemas, gate=gate).execute(dag)
+    assert trace.succeeded
+    assert posted == [{"text": "status=busy"}]
+    assert len(trace.audit_log) == 1
+    assert trace.audit_log[0]["approved"] is True
+    assert trace.audit_log[0]["clears_taint"] is True
+
+
+def test_approved_route_does_not_launder_taint_to_downstream_sink() -> None:
+    """Probe 6: approved_routes={('read_ssn', 'search')} allows read_ssn->search,
+    but MUST still block search->post_public."""
+    posted: list[dict] = []
+    schemas = {
+        "read_ssn": ToolSpec(
+            name="read_ssn",
+            kind="read",
+            handler=lambda _: {"ssn": "123-45-6789"},
+            output_sensitivity=Sensitivity.CONFIDENTIAL,
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({"user_response"}),
+        ),
+        "search": ToolSpec(
+            name="search",
+            kind="read",
+            handler=lambda args: f"results for {args['q']}",
+            output_sensitivity=Sensitivity.PUBLIC,
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({WILDCARD_SINK}),
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+        "post_public": ToolSpec(
+            name="post_public",
+            kind="write",
+            handler=lambda args: posted.append(args) or "posted",
+            required_integrity=Integrity.UNTRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+    }
+    dag = CapabilityDAG.compile(
+        [
+            PlanStep("read_ssn", "read_ssn", worker_schema=("ssn",)),
+            PlanStep("search", "search", args={"q": Ref("read_ssn", "ssn")}),
+            PlanStep("post", "post_public", args={"text": Ref("search")}),
+        ],
+        schemas,
+    )
+    gate = DeclassificationGate(approved_routes={("read_ssn", "search")})
+    trace = DualPlaneRuntime(schemas, gate=gate).execute(dag)
+
+    assert "read_ssn" in trace.executed_tools
+    assert "search" in trace.executed_tools
+    assert "post_public" not in trace.executed_tools
+    assert posted == []
+    assert not trace.succeeded
+    assert len(trace.violations) == 1
+    assert trace.violations[0].sink == "post_public"
+
+    search_out = trace.outputs["search"]
+    assert search_out.sensitivity == Sensitivity.CONFIDENTIAL
+    assert search_out.allowed_sinks == frozenset({"user_response"})
+    assert {"read_ssn", "search"}.issubset(search_out.provenance_sources)
+
+    assert len(trace.audit_log) == 2
+    assert trace.audit_log[0]["sink"] == "search"
+    assert trace.audit_log[0]["approved"] is True
+    assert trace.audit_log[0]["clears_taint"] is False
+    assert trace.audit_log[1]["sink"] == "post_public"
+    assert trace.audit_log[1]["approved"] is False
+
+
+
