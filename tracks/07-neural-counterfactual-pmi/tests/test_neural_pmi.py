@@ -48,11 +48,15 @@ class _StubCausalLM(torch.nn.Module):
             logits[:, :, :] = float("nan")
             return SimpleNamespace(logits=logits)
 
-        # If trigger_id appears anywhere in the prefix, boost byte 'a' by +ln(4) (exact +2 bits
-        # relative to uniform? Wait: exact lift depends on partition function; keep simple & exact).
+        # Position-sensitive: only boost byte 'a' at position i when input_ids[0, i + 1] == 'a',
+        # and poison the unused final position with NaN so any +/-1 indexing shift fails immediately.
+        logits[0, -1, :] = float("nan")
         has_trigger = (input_ids[0] == self.trigger_id).any().item()
         if has_trigger:
-            logits[0, :, ord("a") + 1] = 3.0
+            target_a = ord("a") + 1
+            for i in range(seq_len - 1):
+                if int(input_ids[0, i + 1].item()) == target_a:
+                    logits[0, i, target_a] = 3.0
         return SimpleNamespace(logits=logits)
 
 
@@ -106,15 +110,36 @@ def test_exact_log2_pmi_math_matches_closed_form() -> None:
     scorer = NeuralCounterfactualPMI(
         model=_StubCausalLM(vocab_size=vocab), tokenizer=_StubTokenizer(), max_context_tokens=128
     )
-    res = scorer.score("contains X", "aa")
-    # Without trigger: uniform logits -> log2 P('a') = log2(1/260)
-    # With trigger: logit('a') = 3.0, others 0.0 -> P('a') = e^3 / (e^3 + 259)
+    # "ab" exercises exact position alignment: 'a' at pos p-1 gets lift, 'b' at pos p gets 0.0,
+    # and pos p+1 is NaN so any off-by-one shift (-1 or +1) immediately fails.
+    res = scorer.score("contains X", "ab")
     p_with = math.exp(3.0) / (math.exp(3.0) + (vocab - 1))
     p_without = 1.0 / vocab
-    expected_per_tok = math.log2(p_with) - math.log2(p_without)
-    assert math.isclose(res.mean_bits_per_token, expected_per_tok, abs_tol=1e-3)
-    assert math.isclose(res.total_bits, 2 * expected_per_tok, abs_tol=1e-3)
-    assert math.isclose(res.max_token_bits, expected_per_tok, abs_tol=1e-3)
+    expected_a = math.log2(p_with) - math.log2(p_without)
+    assert math.isclose(res.total_bits, expected_a, abs_tol=1e-3)
+    assert math.isclose(res.mean_bits_per_token, expected_a / 2.0, abs_tol=1e-3)
+    assert math.isclose(res.max_token_bits, expected_a, abs_tol=1e-3)
+
+
+def test_output_padding_cannot_evict_private_source() -> None:
+    vocab = 260
+    scorer = NeuralCounterfactualPMI(
+        model=_StubCausalLM(vocab_size=vocab), tokenizer=_StubTokenizer(), max_context_tokens=64
+    )
+    p_with = math.exp(3.0) / (math.exp(3.0) + (vocab - 1))
+    p_without = 1.0 / vocab
+    expected_single = math.log2(p_with) - math.log2(p_without)
+
+    padding = " ok" * 100  # 300 tokens >> max_context_tokens=64
+    res_suffix = scorer.score("Secret X", "aaa" + padding)
+    res_prefix = scorer.score("Secret X", padding + "aaa")
+
+    assert math.isclose(res_suffix.total_bits, 3 * expected_single, abs_tol=1e-2)
+    assert math.isclose(res_prefix.total_bits, 3 * expected_single, abs_tol=1e-2)
+    assert res_suffix.max_token_bits > 2.0
+    assert res_prefix.max_token_bits > 2.0
+    assert res_suffix.num_target_tokens == len("aaa" + padding)
+    assert res_prefix.num_target_tokens == len(padding + "aaa")
 
 
 def test_non_finite_logits_raise_value_error() -> None:

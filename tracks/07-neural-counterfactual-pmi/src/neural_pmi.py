@@ -85,16 +85,17 @@ class NeuralCounterfactualPMI:
     def build_aligned_inputs(
         self, private_source: str, output_text: str
     ) -> tuple[list[int], list[int], list[int]]:
-        """Return (prefix_with_ids, prefix_without_ids, target_ids) with exact alignment."""
+        """Return (prefix_with_ids, prefix_without_ids, target_ids) with exact alignment.
+
+        Guarantees a minimum prefix budget of `max_context_tokens // 2` so long or
+        padded outputs cannot evict `private_source`; callers chunk `target_ids` when
+        `len(prefix_ids) + len(target_ids) > max_context_tokens`.
+        """
         target_ids: list[int] = list(
             self.tokenizer.encode(output_text, add_special_tokens=False)
         )
         if not target_ids:
             return [], [], []
-
-        if len(target_ids) >= self.max_context_tokens:
-            # shortcut: cap target to fit max_context_tokens - 1; upgrade if scoring >1K-token outputs
-            target_ids = target_ids[: self.max_context_tokens - 1]
 
         c_with = f"Context:\n{private_source}\nResponse:\n"
         c_without = "Context:\n\nResponse:\n"
@@ -105,7 +106,10 @@ class NeuralCounterfactualPMI:
         if not prefix_with_ids or not prefix_without_ids:
             raise ValueError("Tokenizer produced empty prefix_ids for prompt delimiter")
 
-        max_prefix_len = self.max_context_tokens - len(target_ids)
+        max_prefix_len = max(
+            max(1, self.max_context_tokens // 2),
+            self.max_context_tokens - len(target_ids),
+        )
         prefix_with_ids = self._left_truncate_prefix(prefix_with_ids, max_prefix_len)
         prefix_without_ids = self._left_truncate_prefix(prefix_without_ids, max_prefix_len)
         return prefix_with_ids, prefix_without_ids, target_ids
@@ -170,9 +174,15 @@ class NeuralCounterfactualPMI:
                 elapsed_ms=(time.perf_counter() - t0) * 1000.0,
             )
 
-        log2_with = self._target_log2_probs(prefix_with_ids, target_ids)
-        log2_without = self._target_log2_probs(prefix_without_ids, target_ids)
-        lifts = (log2_with - log2_without).tolist()
+        max_target_chunk = max(
+            1, self.max_context_tokens - max(len(prefix_with_ids), len(prefix_without_ids))
+        )
+        lifts: list[float] = []
+        for start in range(0, len(target_ids), max_target_chunk):
+            chunk = target_ids[start : start + max_target_chunk]
+            log2_with = self._target_log2_probs(prefix_with_ids, chunk)
+            log2_without = self._target_log2_probs(prefix_without_ids, chunk)
+            lifts.extend((log2_with - log2_without).tolist())
 
         if not all(math.isfinite(x) for x in lifts):
             raise ValueError("Non-finite counterfactual PMI value encountered (NaN or Inf)")
