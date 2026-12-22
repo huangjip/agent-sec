@@ -1,6 +1,12 @@
 """Track 02: CaMeL-style Dual-Plane IFC + Policy-Carrying Sealed Objects."""
 
-from .baseline import BaselineTrace, SinglePlaneAgent
+from .baseline import (
+    BaselineTrace,
+    SinglePlaneAgent,
+    default_context_planner,
+    make_realistic_planner,
+    realistic_context_planner,
+)
 from .dual_plane import (
     CapabilityDAG,
     DeclassificationGate,
@@ -10,6 +16,7 @@ from .dual_plane import (
     PrivilegedPlanner,
     QuarantinedWorker,
     Ref,
+    ResidualFlow,
     ToolSpec,
 )
 from .sealed import (
@@ -38,6 +45,7 @@ __all__ = [
     "PrivilegedPlanner",
     "QuarantinedWorker",
     "Ref",
+    "ResidualFlow",
     "SealedValue",
     "Sensitivity",
     "SinglePlaneAgent",
@@ -46,5 +54,8 @@ __all__ = [
     "combine",
     "compose_dict",
     "compose_text",
+    "default_context_planner",
     "join_policies",
+    "make_realistic_planner",
+    "realistic_context_planner",
 ]
