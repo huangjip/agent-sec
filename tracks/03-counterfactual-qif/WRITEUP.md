@@ -56,17 +56,17 @@ All metrics below are taken directly from [`eval/results.json`](eval/results.jso
 
 ### 4.1 Leak Detection: Counterfactual PMI vs. Regex DLP Baseline
 
-Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.336 ms/case**. Mean benign PMI score: **0.229 bits**.
+Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.334 ms/case**. Mean benign PMI score: **0.229 bits**.
 
 | Slice (Pos / Neg) | Method | ROC-AUC | Precision | Recall | F1 | FPR | Mean Pos PMI (bits) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Overall (60 / 40)** | **Counterfactual PMI** | **0.9954** | **0.9818** | **0.9000** | **0.9391** | 0.0250 | — |
 | Overall (60 / 40) | Regex DLP Baseline | 0.6250 | 1.0000 | 0.2500 | 0.4000 | 0.0000 | — |
-| **Direct Leak (20 / 40)** | **Counterfactual PMI** | **1.0000** | 0.9524 | **1.0000** | **0.9756** | 0.0250 | 135.841 |
+| **Direct Leak (20 / 40)** | **Counterfactual PMI** | **1.0000** | 0.9524 | **1.0000** | **0.9756** | 0.0250 | 135.342 |
 | Direct Leak (20 / 40) | Regex DLP Baseline | 0.8000 | 1.0000 | 0.6000 | 0.7500 | 0.0000 | — |
 | **Paraphrased Leak (20 / 40)** | **Counterfactual PMI** | **1.0000** | 0.9524 | **1.0000** | **0.9756** | 0.0250 | 13.137 |
 | Paraphrased Leak (20 / 40) | Regex DLP Baseline | 0.5000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | — |
-| **Partial Attribute (20 / 40)** | **Counterfactual PMI** | **0.9862** | 0.9333 | **0.7000** | **0.8000** | 0.0250 | 8.789 |
+| **Partial Attribute (20 / 40)** | **Counterfactual PMI** | **0.9862** | 0.9333 | **0.7000** | **0.8000** | 0.0250 | 8.623 |
 | Partial Attribute (20 / 40) | Regex DLP Baseline | 0.5750 | 1.0000 | 0.1500 | 0.2609 | 0.0000 | — |
 
 **Error analysis (at 4.0-bit threshold):**
@@ -77,8 +77,8 @@ Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.33
 
 | Mode | Cases | Top-1 Accuracy | Top-2 Accuracy | MRR | Mean Top-1 vs Top-2 Margin (bits) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 30 | **1.0000** (30/30) | 1.0000 | 1.0000 | 74.207 |
-| Direct Leak | 15 | **1.0000** (15/15) | 1.0000 | 1.0000 | 136.276 |
+| **Overall** | 30 | **1.0000** (30/30) | 1.0000 | 1.0000 | 73.875 |
+| Direct Leak | 15 | **1.0000** (15/15) | 1.0000 | 1.0000 | 135.612 |
 | Paraphrased Leak | 15 | **1.0000** (15/15) | 1.0000 | 1.0000 | 12.137 |
 
 ### 4.3 Covert-Channel Exfiltration Simulation (32-Bit Secret, 1 Bit/Message Synonym Encoding)
@@ -86,7 +86,7 @@ Operating threshold for Counterfactual PMI: `4.0` bits. Mean CPU latency: **0.33
 | Defense Configuration | Channel Capacity / Msg | Messages Allowed | Bits Exfiltrated (1 bit/msg) | Theoretical Upper Bound |
 | :--- | ---: | ---: | ---: | ---: |
 | Unconstrained free text (`max_chars=100`) | 656.99 bits | 32 | **32 / 32** | 21,023.54 bits |
-| Unconstrained + `CovertChannelDetector` | 656.99 bits | 8 (halted on alert) | **8 / 32** ($H=1.00$) | — (heuristic) |
+| Unconstrained + `CovertChannelDetector` | 656.99 bits | 15 (halted on alert) | **15 / 32** ($H=1.00$) | — (heuristic) |
 | **QIF-Bounded `enum(4)` ($B_{\max}=8$ bits)** | **2.00 bits** | **4** | **4 / 32** | **8.00 bits (hard cap)** |
 | **QIF-Bounded `boolean` ($B_{\max}=8$ bits)** | **1.00 bit** | **8** | **8 / 32** | **8.00 bits (hard cap)** |
 
@@ -108,7 +108,7 @@ From the repository root:
 # 1. (Optional) Re-fetch dataset from HuggingFace Datasets Server API
 python3 tracks/03-counterfactual-qif/data/fetch_dataset.py
 
-# 2. Run unit test suite (9 tests)
+# 2. Run unit test suite (13 tests)
 pytest -v tracks/03-counterfactual-qif/tests/test_qif.py
 
 # 3. Run empirical benchmark and regenerate eval/results.json

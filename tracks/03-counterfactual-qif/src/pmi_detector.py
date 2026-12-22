@@ -196,6 +196,8 @@ class CounterfactualPMIDetector:
         alpha: float = 0.5,
         reference_year: int = 2026,
     ) -> None:
+        if not math.isfinite(alpha) or alpha <= 0.0:
+            raise ValueError("alpha must be finite and > 0")
         self.alpha = alpha
         self.reference_year = reference_year
         self._bg_word_counts: Counter[str] = Counter()
@@ -289,12 +291,12 @@ class CounterfactualPMIDetector:
         matched_yr = False
         for sy in src_sem["birth_years"] - prompt_sem["birth_years"]:
             if any(abs(sy - oy) <= 1 for oy in out_sem["birth_years"]):
+                matched_yr = True
                 # Only add semantic bits if the literal year string didn't already match as a word
                 if str(sy) not in matched_words:
                     semantic_bits += math.log2(80.0)  # ~6.32 bits prior over 80 birth years
                     matched_features.append(f"semantic:birth_year~{sy}")
-                    matched_yr = True
-                    break
+                break
         if not matched_yr:
             for dec in (src_sem["decades"] & out_sem["decades"]) - prompt_sem["decades"]:
                 semantic_bits += math.log2(10.0)  # ~3.32 bits prior over 10 decades

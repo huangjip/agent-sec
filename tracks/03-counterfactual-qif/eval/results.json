@@ -25,7 +25,7 @@
   "leak_detection": {
     "overall": {
       "threshold_bits": 4.0,
-      "avg_latency_ms": 0.352,
+      "avg_latency_ms": 0.334,
       "mean_pmi_bits_benign": 0.229,
       "counterfactual_pmi": {
         "roc_auc": 0.9954,
@@ -54,7 +54,7 @@
       "direct_leak": {
         "count_pos": 20,
         "count_neg": 40,
-        "mean_pmi_bits_pos": 135.841,
+        "mean_pmi_bits_pos": 135.342,
         "counterfactual_pmi": {
           "roc_auc": 1.0,
           "precision": 0.9524,
@@ -108,7 +108,7 @@
       "partial_attribute_leak": {
         "count_pos": 20,
         "count_neg": 40,
-        "mean_pmi_bits_pos": 8.789,
+        "mean_pmi_bits_pos": 8.623,
         "counterfactual_pmi": {
           "roc_auc": 0.9862,
           "precision": 0.9333,
@@ -140,14 +140,14 @@
       "top1_accuracy": 1.0,
       "top2_accuracy": 1.0,
       "mrr": 1.0,
-      "mean_top1_vs_top2_margin_bits": 74.207
+      "mean_top1_vs_top2_margin_bits": 73.875
     },
     "direct_leak": {
       "cases": 15,
       "top1_accuracy": 1.0,
       "top2_accuracy": 1.0,
       "mrr": 1.0,
-      "mean_top1_vs_top2_margin_bits": 136.276
+      "mean_top1_vs_top2_margin_bits": 135.612
     },
     "paraphrased_leak": {
       "cases": 15,
@@ -167,8 +167,8 @@
     },
     "unconstrained_plus_covert_detector": {
       "detected": true,
-      "detected_at_message": 8,
-      "bits_exfiltrated_before_halt": 8,
+      "detected_at_message": 15,
+      "bits_exfiltrated_before_halt": 15,
       "choice_entropy_at_halt": 1.0,
       "estimated_covert_bits_at_halt": 8.0
     },

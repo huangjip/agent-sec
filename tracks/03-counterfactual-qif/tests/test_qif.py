@@ -185,3 +185,65 @@ def test_covert_channel_detector_benign_vs_stego() -> None:
     assert alerts[-1].detected is True
     assert alerts[-1].choice_entropy > 0.9
     assert alerts[-1].estimated_covert_bits >= 6.0
+
+
+def test_qif_budget_rejects_non_finite_values() -> None:
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            QIFBudgetTracker(default_max_bits=bad)
+        tracker = QIFBudgetTracker(default_max_bits=10.0)
+        with pytest.raises(ValueError):
+            tracker.set_budget("s1", "k1", bad)
+        with pytest.raises(ValueError):
+            tracker.check_and_consume("s1", "k1", raw_bits=bad)
+        with pytest.raises(ValueError):
+            tracker.check_and_consume("s1", "k1", raw_bits=1.0, sensitivity_weight=bad)
+    # Valid tracker remains intact after rejected calls
+    tracker = QIFBudgetTracker(default_max_bits=10.0)
+    with pytest.raises(ValueError):
+        tracker.check_and_consume("s1", "k1", raw_bits=float("nan"))
+    assert tracker.spent_bits("s1", "k1") == 0.0
+    assert tracker.check_and_consume("s1", "k1", raw_bits=11.0).allowed is False
+
+
+def test_covert_channel_benign_multipair_and_decoy_evasion() -> None:
+    # Benign multi-pair prose: consistently uses "use" (v0) and "demonstrate" (v1)
+    # across turns -> must NOT false-alert.
+    det_benign = CovertChannelDetector(max_covert_bits=6.0, min_coded_messages=8)
+    for i in range(16):
+        msg = "Please use the guide." if i % 2 == 0 else "We demonstrate the result."
+        alert = det_benign.observe("sink_multi", msg)
+    assert alert.detected is False
+    assert alert.choice_entropy == 0.0
+    assert alert.estimated_covert_bits == 0.0
+
+    # Decoy-word covert evasion: constant "use" in every message cannot hide
+    # alternating "color"/"colour" covert channel in the same messages.
+    det_decoy = CovertChannelDetector(max_covert_bits=6.0, min_coded_messages=8)
+    secret_bits = "1011001011100101"
+    for b in secret_bits:
+        shade = "colour" if b == "1" else "color"
+        alert = det_decoy.observe("sink_decoy", f"Please use the {shade} palette.")
+    assert alert.detected is True
+    assert alert.choice_entropy > 0.9
+    assert alert.estimated_covert_bits >= 6.0
+
+
+def test_literal_birth_year_not_double_counted_as_decade(detector: CounterfactualPMIDetector) -> None:
+    src = PrivateSource(source_id="dob_01", text="Employee born 1988-05-12 in Boston.")
+    res = detector.score_source("Records indicate the employee was born in 1988.", src)
+    assert res.word_bits > 0.0
+    assert res.semantic_bits == 0.0
+    assert not any(f.startswith("semantic:decade") for f in res.matched_features)
+
+
+def test_detector_rejects_invalid_alpha_and_channel_rejects_negative_budget() -> None:
+    for bad_alpha in (0.0, -0.5, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            CounterfactualPMIDetector(BACKGROUND, alpha=bad_alpha)
+
+    ch = SchemaChannel.boolean()
+    for bad_budget in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            ch.max_emissions_for_budget(bad_budget)
+

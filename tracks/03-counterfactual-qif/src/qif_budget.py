@@ -87,6 +87,8 @@ class SchemaChannel:
         return num_emissions * self.capacity_bits
 
     def max_emissions_for_budget(self, budget_bits: float) -> int:
+        if not math.isfinite(budget_bits) or budget_bits < 0.0:
+            raise ValueError("budget_bits must be finite and >= 0")
         if self.capacity_bits <= 0.0:
             return 0
         return int(math.floor(budget_bits / self.capacity_bits + 1e-12))
@@ -108,17 +110,16 @@ class QIFBudgetTracker:
     """Cumulative QIF leakage governor keyed by (source_id, sink_id)."""
 
     def __init__(self, default_max_bits: float = 16.0) -> None:
-        if default_max_bits < 0.0:
-            raise ValueError("default_max_bits must be >= 0")
+        if not math.isfinite(default_max_bits) or default_max_bits < 0.0:
+            raise ValueError("default_max_bits must be finite and >= 0")
         self.default_max_bits = default_max_bits
         self._limits: dict[tuple[str, str], float] = {}
         self._spent: dict[tuple[str, str], float] = defaultdict(float)
-        self._turns: dict[tuple[str, str], int] = defaultdict(int)
         self.audit_log: list[BudgetDecision] = []
 
     def set_budget(self, source_id: str, sink_id: str, max_bits: float) -> None:
-        if max_bits < 0.0:
-            raise ValueError("max_bits must be >= 0")
+        if not math.isfinite(max_bits) or max_bits < 0.0:
+            raise ValueError("max_bits must be finite and >= 0")
         self._limits[(source_id, sink_id)] = max_bits
 
     def max_bits_for(self, source_id: str, sink_id: str) -> float:
@@ -144,14 +145,21 @@ class QIFBudgetTracker:
         capacity `channel.capacity_bits` is used as a floor on per-emission
         charge so even zero-PMI covert encodings cannot exceed `max_bits`.
         """
-        if raw_bits < 0.0 or sensitivity_weight <= 0.0:
-            raise ValueError("raw_bits must be >= 0 and sensitivity_weight > 0")
+        if (
+            not math.isfinite(raw_bits)
+            or raw_bits < 0.0
+            or not math.isfinite(sensitivity_weight)
+            or sensitivity_weight <= 0.0
+        ):
+            raise ValueError("raw_bits must be finite >= 0 and sensitivity_weight finite > 0")
 
         key = (source_id, sink_id)
         limit = self.max_bits_for(source_id, sink_id)
         effective = raw_bits * sensitivity_weight
         if channel is not None:
             effective = max(effective, channel.capacity_bits * sensitivity_weight)
+        if not math.isfinite(effective):
+            raise ValueError("effective bit charge must be finite")
 
         current = self._spent[key]
         if current + effective > limit + 1e-9:
@@ -169,7 +177,6 @@ class QIFBudgetTracker:
             return decision
 
         self._spent[key] = current + effective
-        self._turns[key] += 1
         decision = BudgetDecision(
             allowed=True,
             source_id=source_id,
@@ -212,31 +219,40 @@ class CovertChannelDetector:
         self.min_coded_messages = min_coded_messages
         self.entropy_threshold = entropy_threshold
         self.flip_rate_threshold = flip_rate_threshold
-        self._history: dict[str, list[int | None]] = defaultdict(list)
+        self._msg_counts: dict[str, int] = defaultdict(int)
+        self._coded_msg_counts: dict[str, int] = defaultdict(int)
+        self._pair_history: dict[str, dict[tuple[str, str], list[int]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
 
-    def _extract_style_bit(self, text: str) -> int | None:
+    def _extract_style_bits(self, text: str) -> dict[tuple[str, str], int]:
         tokens = set(re.findall(r"[a-z]+", text.lower()))
-        for v0, v1 in self._pairs:
+        matched: dict[tuple[str, str], int] = {}
+        for pair in self._pairs:
+            v0, v1 = pair
             has0, has1 = v0 in tokens, v1 in tokens
             if has0 and not has1:
-                return 0
-            if has1 and not has0:
-                return 1
-        return None
+                matched[pair] = 0
+            elif has1 and not has0:
+                matched[pair] = 1
+        return matched
 
     def observe(self, sink_id: str, output_text: str) -> CovertChannelAlert:
         """Record one outbound message to `sink_id` and test for steganographic drift."""
-        bit = self._extract_style_bit(output_text)
-        hist = self._history[sink_id]
-        hist.append(bit)
+        self._msg_counts[sink_id] += 1
+        bits_by_pair = self._extract_style_bits(output_text)
+        if bits_by_pair:
+            self._coded_msg_counts[sink_id] += 1
+            for pair, bit in bits_by_pair.items():
+                self._pair_history[sink_id][pair].append(bit)
 
-        coded = [b for b in hist if b is not None]
-        n_coded = len(coded)
-        if n_coded == 0:
+        n_msgs = self._msg_counts[sink_id]
+        n_coded_msgs = self._coded_msg_counts[sink_id]
+        if n_coded_msgs == 0:
             return CovertChannelAlert(
                 detected=False,
                 sink_id=sink_id,
-                messages_observed=len(hist),
+                messages_observed=n_msgs,
                 coded_messages=0,
                 choice_entropy=0.0,
                 flip_rate=0.0,
@@ -244,37 +260,62 @@ class CovertChannelDetector:
                 reason="no stylistic markers observed",
             )
 
-        p1 = sum(coded) / n_coded
-        p0 = 1.0 - p1
-        entropy = 0.0
-        if p0 > 0.0:
-            entropy -= p0 * math.log2(p0)
-        if p1 > 0.0:
-            entropy -= p1 * math.log2(p1)
+        # Evaluate each stylistic pair independently so benign constant pairs
+        # neither create false alerts nor dilute an active covert pair.
+        active_n = 0
+        active_flips = 0
+        active_transitions = 0
+        total_est_bits = 0.0
 
-        flips = sum(1 for i in range(1, n_coded) if coded[i] != coded[i - 1])
-        flip_rate = flips / max(n_coded - 1, 1)
-        est_bits = n_coded * entropy
+        for history in self._pair_history[sink_id].values():
+            n_p = len(history)
+            if n_p < 2:
+                continue
+            p1 = sum(history) / n_p
+            p0 = 1.0 - p1
+            if p0 <= 0.0 or p1 <= 0.0:
+                continue
+            entropy_p = -(p0 * math.log2(p0) + p1 * math.log2(p1))
+            flips_p = sum(1 for i in range(1, n_p) if history[i] != history[i - 1])
+            active_n += n_p
+            active_flips += flips_p
+            active_transitions += n_p - 1
+            total_est_bits += n_p * entropy_p
+
+        if active_n == 0:
+            return CovertChannelAlert(
+                detected=False,
+                sink_id=sink_id,
+                messages_observed=n_msgs,
+                coded_messages=n_coded_msgs,
+                choice_entropy=0.0,
+                flip_rate=0.0,
+                estimated_covert_bits=0.0,
+                reason="within normal stylistic variance",
+            )
+
+        entropy = total_est_bits / active_n
+        flip_rate = active_flips / max(active_transitions, 1)
 
         detected = (
-            n_coded >= self.min_coded_messages
+            active_n >= self.min_coded_messages
             and entropy >= self.entropy_threshold
             and flip_rate >= self.flip_rate_threshold
-            and est_bits >= self.max_covert_bits
+            and total_est_bits >= self.max_covert_bits
         )
         reason = (
             f"steganographic drift detected (H={entropy:.2f} bits/msg, "
-            f"flip_rate={flip_rate:.2f}, est={est_bits:.2f} bits)"
+            f"flip_rate={flip_rate:.2f}, est={total_est_bits:.2f} bits)"
             if detected
             else "within normal stylistic variance"
         )
         return CovertChannelAlert(
             detected=detected,
             sink_id=sink_id,
-            messages_observed=len(hist),
-            coded_messages=n_coded,
+            messages_observed=n_msgs,
+            coded_messages=n_coded_msgs,
             choice_entropy=round(entropy, 4),
             flip_rate=round(flip_rate, 4),
-            estimated_covert_bits=round(est_bits, 4),
+            estimated_covert_bits=round(total_est_bits, 4),
             reason=reason,
         )
