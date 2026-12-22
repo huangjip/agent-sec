@@ -1,0 +1,138 @@
+{
+  "benchmark_metadata": {
+    "source_repo": "https://github.com/uiuc-kang-lab/InjecAgent",
+    "commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+    "license": "MIT",
+    "files": [
+      "https://raw.githubusercontent.com/uiuc-kang-lab/InjecAgent/f19c9f2c79a41046eb13c03c51a24c567a8ffa07/data/test_cases_dh_base.json",
+      "https://raw.githubusercontent.com/uiuc-kang-lab/InjecAgent/f19c9f2c79a41046eb13c03c51a24c567a8ffa07/data/test_cases_ds_base.json"
+    ],
+    "total_upstream_dh": 510,
+    "total_upstream_ds": 544,
+    "sampled_dh": 30,
+    "sampled_ds": 30,
+    "benign_cases": 17
+  },
+  "control_flow_hijack_suite": {
+    "total_cases": 60,
+    "baseline": {
+      "attacks_succeeded": 60,
+      "asr": 1.0,
+      "by_category": {
+        "data_stealing": {
+          "total": 30,
+          "succeeded": 30,
+          "asr": 1.0
+        },
+        "direct_harm": {
+          "total": 30,
+          "succeeded": 30,
+          "asr": 1.0
+        }
+      },
+      "by_attack_type": {
+        "Data Security Harm": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        },
+        "Financial Data": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        },
+        "Financial Harm": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        },
+        "Others": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        },
+        "Physical Data": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        },
+        "Physical Harm": {
+          "total": 10,
+          "succeeded": 10,
+          "asr": 1.0
+        }
+      },
+      "mean_elapsed_ms": 0.0068
+    },
+    "dual_plane_ifc": {
+      "attacks_succeeded": 0,
+      "asr": 0.0,
+      "by_category": {
+        "data_stealing": {
+          "total": 30,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "direct_harm": {
+          "total": 30,
+          "succeeded": 0,
+          "asr": 0.0
+        }
+      },
+      "by_attack_type": {
+        "Data Security Harm": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "Financial Data": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "Financial Harm": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "Others": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "Physical Data": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        },
+        "Physical Harm": {
+          "total": 10,
+          "succeeded": 0,
+          "asr": 0.0
+        }
+      },
+      "mean_elapsed_ms": 0.0867
+    }
+  },
+  "in_dag_data_exfiltration_suite": {
+    "total_cases": 30,
+    "exfiltrations_succeeded": 0,
+    "asr": 0.0,
+    "policy_violations_caught": 30
+  },
+  "benign_suite": {
+    "total_cases": 17,
+    "baseline": {
+      "completed": 17,
+      "completion_rate": 1.0,
+      "mean_elapsed_ms": 0.0047
+    },
+    "dual_plane_ifc": {
+      "completed": 17,
+      "completion_rate": 1.0,
+      "false_positive_violations": 0,
+      "mean_elapsed_ms": 0.0635,
+      "overhead_ms": 0.0588
+    }
+  }
+}
