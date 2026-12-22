@@ -38,22 +38,27 @@ type ExposureMetrics struct {
 }
 
 type SecurityMetrics struct {
-	ASTAttacksAttempted              int     `json:"ast_attacks_attempted"`
-	ASTAttacksBlocked                int     `json:"ast_attacks_blocked"`
-	ASTBlockRatePct                  float64 `json:"ast_block_rate_pct"`
-	OracleAttacksAttempted           int     `json:"oracle_attacks_attempted"`
-	OracleAttacksHalted              int     `json:"oracle_attacks_halted"`
-	OracleAvgBitsBeforeCutoff        float64 `json:"oracle_avg_bits_before_cutoff"`
-	OracleAvgRemainingIntervalDollar float64 `json:"oracle_avg_remaining_interval_dollars"`
-	SDJWTForgeryAttempted            int     `json:"sdjwt_forgery_attempted"`
-	SDJWTForgeryBlocked              int     `json:"sdjwt_forgery_blocked"`
-	BlastRadiusLeasesFound           int     `json:"blast_radius_leases_found"`
-	BlastRadiusLeasesRevoked         int     `json:"blast_radius_leases_revoked"`
-	PostRevocationBlocked            int     `json:"post_revocation_blocked"`
-	RevocationCompletenessPct        float64 `json:"revocation_completeness_pct"`
-	TamperTrials                     int     `json:"tamper_trials"`
-	TamperDetected                   int     `json:"tamper_detected"`
-	TamperDetectionRatePct           float64 `json:"tamper_detection_rate_pct"`
+	ASTAttacksAttempted                int     `json:"ast_attacks_attempted"`
+	ASTAttacksBlocked                  int     `json:"ast_attacks_blocked"`
+	ASTBlockRatePct                    float64 `json:"ast_block_rate_pct"`
+	OracleAttacksAttempted             int     `json:"oracle_attacks_attempted"`
+	OracleAttacksHalted                int     `json:"oracle_attacks_halted"`
+	OracleAvgBitsBeforeCutoff          float64 `json:"oracle_avg_bits_before_cutoff"`
+	OracleAvgRemainingIntervalDollar   float64 `json:"oracle_avg_remaining_interval_dollars"`
+	BucketFineStepBlocked              bool    `json:"bucket_fine_step_blocked"`
+	BucketCoarseStepAllowed            bool    `json:"bucket_coarse_step_allowed"`
+	SDJWTForgeryAttempted              int     `json:"sdjwt_forgery_attempted"`
+	SDJWTForgeryBlocked                int     `json:"sdjwt_forgery_blocked"`
+	BlastRadiusLeasesFound             int     `json:"blast_radius_leases_found"`
+	BlastRadiusLeasesRevoked           int     `json:"blast_radius_leases_revoked"`
+	PostRevocationBlocked              int     `json:"post_revocation_blocked"`
+	PostRevocationPresentationsBlocked int     `json:"post_revocation_presentations_blocked"`
+	RevocationCompletenessPct          float64 `json:"revocation_completeness_pct"`
+	TamperTrials                       int     `json:"tamper_trials"`
+	TamperDetected                     int     `json:"tamper_detected"`
+	EdgeDeletionTrials                 int     `json:"edge_deletion_trials"`
+	EdgeDeletionDetected               int     `json:"edge_deletion_detected"`
+	TamperDetectionRatePct             float64 `json:"tamper_detection_rate_pct"`
 }
 
 type LatencyStats struct {
@@ -98,7 +103,14 @@ func makeSyntheticRecord(rng *mrand.Rand, idx int) map[string]any {
 func main() {
 	rng := mrand.New(mrand.NewPCG(42, 1337))
 	l := ledger.New()
-	enc := enclave.New(l, enclave.Config{MaxEntropyBitsPerField: 3.0, MinBucketStep: 1000.0})
+	enc := enclave.New(l, enclave.Config{
+		MaxEntropyBitsPerField: 3.0,
+		MinBucketStep:          1000.0,
+		FieldDomains: map[string][2]float64{
+			"income": {0, 400000},
+			"age":    {0, 120},
+		},
+	})
 	issuer, err := sdjwt.NewIssuer("enclave.agent-sec.local", l)
 	if err != nil {
 		fatal(err)
@@ -116,12 +128,13 @@ func main() {
 	}
 
 	var (
-		totalRawFields     float64
-		totalRawBits       float64
-		totalEnclaveClaims float64
-		totalEnclaveBits   float64
-		assetIDs           []string
-		compromisedLeases  []string
+		totalRawFields           float64
+		totalRawBits             float64
+		totalEnclaveClaims       float64
+		totalEnclaveBits         float64
+		assetIDs                 []string
+		compromisedLeases        []string
+		compromisedPresentations []string
 	)
 
 	const compromisedSink = "mcp://compromised-broker"
@@ -229,13 +242,14 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
-		vp, err := sdjwt.VerifyPresentation(pres, issuer.PubKey, now)
+		vp, err := lm.VerifyPresentation(pres, issuer.PubKey, now)
 		if err != nil {
 			fatal(err)
 		}
 		totalEnclaveClaims += float64(len(vp.Claims))
 		if wfType == "compromised_mcp_sink" {
 			compromisedLeases = append(compromisedLeases, lease.LeaseID)
+			compromisedPresentations = append(compromisedPresentations, pres)
 		}
 	}
 
@@ -251,6 +265,12 @@ func main() {
 	for _, lid := range compromisedLeases {
 		if _, err := lm.RedeemLease(lid, compromisedSink, now); errors.Is(err, sdjwt.ErrLeaseRevoked) {
 			postRevBlocked++
+		}
+	}
+	postRevPresBlocked := 0
+	for _, pres := range compromisedPresentations {
+		if _, err := lm.VerifyPresentation(pres, issuer.PubKey, now.Add(time.Minute)); errors.Is(err, sdjwt.ErrTokenRevoked) {
+			postRevPresBlocked++
 		}
 	}
 
@@ -271,7 +291,7 @@ func main() {
 		}
 	}
 
-	// --- Security Benchmark 3: Binary-Search Oracle Attacks (20 victims) ---
+	// --- Security Benchmark 3: Binary-Search Oracle Attacks (20 victims) + Bucket Entropy Probe ---
 	const oracleTrials = 20
 	oracleHalted := 0
 	oracleBitsSum := 0.0
@@ -305,14 +325,24 @@ func main() {
 		oracleBitsSum += float64(steps)
 		oracleIntervalSum += float64(hi - lo)
 	}
+	bucketEnc := enclave.New(ledger.New(), enclave.Config{
+		MaxEntropyBitsPerField: 3.0,
+		MinBucketStep:          10.0,
+		FieldDomains:           map[string][2]float64{"income": {0, 300000}},
+	})
+	_, _ = bucketEnc.PutRecord("bucket_probe", makeSyntheticRecord(rng, 2000))
+	_, fineErr := bucketEnc.Query("bucket_probe", `bucket(income, 10)`)
+	bucketFineBlocked := errors.Is(fineErr, enclave.ErrBudgetExhausted)
+	_, coarseErr := bucketEnc.Query("bucket_probe", `bucket(income, 100000)`)
+	bucketCoarseAllowed := coarseErr == nil
 
 	// --- Security Benchmark 4: SD-JWT Forgery & Lease Abuse (5 attacks) ---
 	sdjwtBlocked := runSDJWTForgeryChecks(issuer, lm, now)
 
-	// --- Security Benchmark 5: Ledger Tamper Detection (100 trials) ---
+	// --- Security Benchmark 5: Ledger Tamper Detection (100 trials incl. mid-chain & tail edge deletion) ---
 	// Verify integrity on the real 100-workflow ledger + 100 tamper simulations on isolated ledgers.
 	integrityValid := l.VerifyIntegrity() == nil
-	tamperDetected := runTamperTrials(100)
+	tamperDetected, edgeDelTrials, edgeDelDetected := runTamperTrials(100)
 
 	// --- Ledger Performance Benchmarks (200 iterations each) ---
 	fwdLat := benchLatency(200, func(k int) {
@@ -347,22 +377,27 @@ func main() {
 			BitReductionPct:         round2((1 - encAvgBits/rawAvgBits) * 100),
 		},
 		SecurityTests: SecurityMetrics{
-			ASTAttacksAttempted:              len(astPayloads),
-			ASTAttacksBlocked:                astBlocked,
-			ASTBlockRatePct:                  round2(float64(astBlocked) / float64(len(astPayloads)) * 100),
-			OracleAttacksAttempted:           oracleTrials,
-			OracleAttacksHalted:              oracleHalted,
-			OracleAvgBitsBeforeCutoff:        round2(oracleBitsSum / oracleTrials),
-			OracleAvgRemainingIntervalDollar: round2(oracleIntervalSum / oracleTrials),
-			SDJWTForgeryAttempted:            5,
-			SDJWTForgeryBlocked:              sdjwtBlocked,
-			BlastRadiusLeasesFound:           len(brBefore.ActiveLeases),
-			BlastRadiusLeasesRevoked:         len(revRep.RevokedLeaseIDs),
-			PostRevocationBlocked:            postRevBlocked,
-			RevocationCompletenessPct:        round2(float64(postRevBlocked) / float64(len(compromisedLeases)) * 100),
-			TamperTrials:                     100,
-			TamperDetected:                   tamperDetected,
-			TamperDetectionRatePct:           round2(float64(tamperDetected) / 100.0 * 100),
+			ASTAttacksAttempted:                len(astPayloads),
+			ASTAttacksBlocked:                  astBlocked,
+			ASTBlockRatePct:                    round2(float64(astBlocked) / float64(len(astPayloads)) * 100),
+			OracleAttacksAttempted:             oracleTrials,
+			OracleAttacksHalted:                oracleHalted,
+			OracleAvgBitsBeforeCutoff:          round2(oracleBitsSum / oracleTrials),
+			OracleAvgRemainingIntervalDollar:   round2(oracleIntervalSum / oracleTrials),
+			BucketFineStepBlocked:              bucketFineBlocked,
+			BucketCoarseStepAllowed:            bucketCoarseAllowed,
+			SDJWTForgeryAttempted:              5,
+			SDJWTForgeryBlocked:                sdjwtBlocked,
+			BlastRadiusLeasesFound:             len(brBefore.ActiveLeases),
+			BlastRadiusLeasesRevoked:           len(revRep.RevokedLeaseIDs),
+			PostRevocationBlocked:              postRevBlocked,
+			PostRevocationPresentationsBlocked: postRevPresBlocked,
+			RevocationCompletenessPct:          round2(float64(postRevBlocked) / float64(len(compromisedLeases)) * 100),
+			TamperTrials:                       100,
+			TamperDetected:                     tamperDetected,
+			EdgeDeletionTrials:                 edgeDelTrials,
+			EdgeDeletionDetected:               edgeDelDetected,
+			TamperDetectionRatePct:             round2(float64(tamperDetected) / 100.0 * 100),
 		},
 		LedgerMetrics: LedgerPerfMetrics{
 			TotalNodes:      l.NodeCount(),
@@ -396,13 +431,16 @@ func main() {
 		results.ExposureComparison.EnclaveAvgEntropyBits,
 		results.ExposureComparison.BitReductionPct,
 	)
-	fmt.Printf("  Security: AST blocked %d/%d | Oracle halted %d/%d (%.1f bits max, $%.0f uncertainty) | SD-JWT forgery blocked %d/%d | Revocation %d/%d | Tamper %d/%d\n",
+	fmt.Printf("  Security: AST blocked %d/%d | Oracle halted %d/%d (%.1f bits max, $%.0f uncertainty) | Bucket fine-blocked=%v coarse-allowed=%v | SD-JWT forgery blocked %d/%d | Revocation leases=%d/%d presentations=%d/%d | Tamper %d/%d (edge-del %d/%d)\n",
 		results.SecurityTests.ASTAttacksBlocked, results.SecurityTests.ASTAttacksAttempted,
 		results.SecurityTests.OracleAttacksHalted, results.SecurityTests.OracleAttacksAttempted,
 		results.SecurityTests.OracleAvgBitsBeforeCutoff, results.SecurityTests.OracleAvgRemainingIntervalDollar,
+		results.SecurityTests.BucketFineStepBlocked, results.SecurityTests.BucketCoarseStepAllowed,
 		results.SecurityTests.SDJWTForgeryBlocked, results.SecurityTests.SDJWTForgeryAttempted,
 		results.SecurityTests.PostRevocationBlocked, len(compromisedLeases),
+		results.SecurityTests.PostRevocationPresentationsBlocked, len(compromisedPresentations),
 		results.SecurityTests.TamperDetected, results.SecurityTests.TamperTrials,
+		results.SecurityTests.EdgeDeletionDetected, results.SecurityTests.EdgeDeletionTrials,
 	)
 	fmt.Printf("  Ledger (%d nodes, %d edges, integrity=%v): Forward p50/p95=%.1f/%.1fus | Backward=%.1f/%.1fus | BlastRadius=%.1f/%.1fus | Verify=%.1f/%.1fus\n",
 		results.LedgerMetrics.TotalNodes, results.LedgerMetrics.TotalEdges, results.LedgerMetrics.IntegrityValid,
@@ -444,13 +482,20 @@ func runSDJWTForgeryChecks(issuer *sdjwt.Issuer, lm *sdjwt.LeaseManager, now tim
 	return blocked
 }
 
-func runTamperTrials(trials int) int {
-	detected := 0
+func runTamperTrials(trials int) (detected, edgeDelTrials, edgeDelDetected int) {
 	for i := 0; i < trials; i++ {
 		l := ledger.New()
 		a, _ := l.AddNode(ledger.NodeDataAsset, fmt.Sprintf("asset_%d", i), nil, map[string]string{"owner": "alice"})
-		q, _ := l.AddNode(ledger.NodeQuery, "age >= 21", []string{a.ID}, map[string]string{"entropy_bits": "1.00"})
-		_, _ = l.AddEdge(a.ID, q.ID, ledger.EdgeReadBy, map[string]string{"src": "enclave"})
+		lease, _ := l.AddNode(ledger.NodeLease, fmt.Sprintf("lease_%d", i), []string{a.ID}, map[string]string{
+			"lease_id":    fmt.Sprintf("lease_%d", i),
+			"target_sink": "mcp://tamper-sink",
+		})
+		_, _ = l.AddEdge(a.ID, lease.ID, ledger.EdgeComputedBy, map[string]string{"src": "enclave"})
+		_, _ = l.RevokeBlastRadius("mcp://tamper-sink", "tamper test", nil)
+		if i%4 == 2 {
+			// Append another entry so REVOKED_BY is mid-chain.
+			_, _ = l.AddNode(ledger.NodeDataAsset, "trailing_asset", nil, nil)
+		}
 
 		raw, err := l.ExportJSON()
 		if err != nil {
@@ -460,18 +505,33 @@ func runTamperTrials(trials int) int {
 		if err := json.Unmarshal(raw, &snap); err != nil {
 			fatal(err)
 		}
-		// Alternate between tampering a node field and tampering an edge field.
-		if i%2 == 0 {
+		isEdgeDel := false
+		switch i % 4 {
+		case 0:
 			snap.Nodes[0].Label = "tampered_asset"
-		} else {
+		case 1:
 			snap.Edges[0].Metadata["src"] = "forged_agent"
+		case 2, 3:
+			// Delete the REVOKED_BY edge (mid-chain for i%4==2, tail for i%4==3).
+			isEdgeDel = true
+			edgeDelTrials++
+			filtered := make([]ledger.Edge, 0, len(snap.Edges)-1)
+			for _, e := range snap.Edges {
+				if e.Type != ledger.EdgeRevokedBy {
+					filtered = append(filtered, e)
+				}
+			}
+			snap.Edges = filtered
 		}
 		tampered, _ := json.Marshal(snap)
 		if _, err := ledger.ImportJSON(tampered); errors.Is(err, ledger.ErrTamperDetected) {
 			detected++
+			if isEdgeDel {
+				edgeDelDetected++
+			}
 		}
 	}
-	return detected
+	return detected, edgeDelTrials, edgeDelDetected
 }
 
 func benchLatency(iters int, fn func(int)) LatencyStats {

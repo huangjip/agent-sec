@@ -39,10 +39,14 @@ var (
 	ErrTamperDetected = errors.New("ledger: integrity verification failed")
 )
 
+// GenesisHash is the PrevHash value of the first ledger entry (Seq == 1).
+const GenesisHash = "GENESIS"
+
 // Node is a content-addressed provenance vertex.
 type Node struct {
 	ID           string            `json:"id"`
 	Seq          uint64            `json:"seq"`
+	PrevHash     string            `json:"prev_hash"`
 	Type         NodeType          `json:"type"`
 	Label        string            `json:"label"`
 	Timestamp    int64             `json:"timestamp"`
@@ -54,6 +58,7 @@ type Node struct {
 type Edge struct {
 	ID        string            `json:"id"`
 	Seq       uint64            `json:"seq"`
+	PrevHash  string            `json:"prev_hash"`
 	From      string            `json:"from"`
 	To        string            `json:"to"`
 	Type      EdgeType          `json:"type"`
@@ -88,14 +93,15 @@ type RevocationReport struct {
 
 // Ledger is a thread-safe, tamper-evident content-addressed provenance DAG.
 type Ledger struct {
-	mu      sync.RWMutex
-	seq     uint64
-	nodes   map[string]*Node
-	order   []string
-	edges   []*Edge
-	outAdj  map[string][]*Edge
-	inAdj   map[string][]*Edge
-	revoked map[string]bool // lease node ID -> revoked
+	mu       sync.RWMutex
+	seq      uint64
+	headHash string
+	nodes    map[string]*Node
+	order    []string
+	edges    []*Edge
+	outAdj   map[string][]*Edge
+	inAdj    map[string][]*Edge
+	revoked  map[string]bool // lease node ID -> revoked
 }
 
 // New creates an empty provenance DAG ledger.
@@ -110,6 +116,7 @@ func New() *Ledger {
 
 type nodeHashPayload struct {
 	Seq          uint64            `json:"seq"`
+	PrevHash     string            `json:"prev_hash"`
 	Type         NodeType          `json:"type"`
 	Label        string            `json:"label"`
 	Timestamp    int64             `json:"timestamp"`
@@ -119,6 +126,7 @@ type nodeHashPayload struct {
 
 type edgeHashPayload struct {
 	Seq       uint64            `json:"seq"`
+	PrevHash  string            `json:"prev_hash"`
 	From      string            `json:"from"`
 	To        string            `json:"to"`
 	Type      EdgeType          `json:"type"`
@@ -175,12 +183,17 @@ func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string
 		}
 	}
 
+	prevHash := l.headHash
+	if prevHash == "" {
+		prevHash = GenesisHash
+	}
 	l.seq++
 	ts := time.Now().UTC().UnixNano()
 	metaCopy := maps.Clone(meta)
 
 	id := hashCanonical(nodeHashPayload{
 		Seq:          l.seq,
+		PrevHash:     prevHash,
 		Type:         nodeType,
 		Label:        label,
 		Timestamp:    ts,
@@ -191,6 +204,7 @@ func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string
 	n := &Node{
 		ID:           id,
 		Seq:          l.seq,
+		PrevHash:     prevHash,
 		Type:         nodeType,
 		Label:        label,
 		Timestamp:    ts,
@@ -199,6 +213,7 @@ func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string
 	}
 	l.nodes[id] = n
 	l.order = append(l.order, id)
+	l.headHash = id
 	return cloneNode(n), nil
 }
 
@@ -217,12 +232,17 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 		return Edge{}, fmt.Errorf("%w: %s -> %s", ErrCycleDetected, from, to)
 	}
 
+	prevHash := l.headHash
+	if prevHash == "" {
+		prevHash = GenesisHash
+	}
 	l.seq++
 	ts := time.Now().UTC().UnixNano()
 	metaCopy := maps.Clone(meta)
 
 	id := hashCanonical(edgeHashPayload{
 		Seq:       l.seq,
+		PrevHash:  prevHash,
 		From:      from,
 		To:        to,
 		Type:      edgeType,
@@ -233,6 +253,7 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 	e := &Edge{
 		ID:        id,
 		Seq:       l.seq,
+		PrevHash:  prevHash,
 		From:      from,
 		To:        to,
 		Type:      edgeType,
@@ -245,6 +266,7 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 	if edgeType == EdgeRevokedBy {
 		l.revoked[from] = true
 	}
+	l.headHash = id
 	return cloneEdge(e), nil
 }
 
@@ -275,6 +297,20 @@ func (l *Ledger) EdgeCount() int {
 	return len(l.edges)
 }
 
+// HeadHash returns the hash of the latest entry in the append-only ledger chain.
+func (l *Ledger) HeadHash() string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.headHash
+}
+
+// EntryCount returns the total number of chained entries (nodes + edges).
+func (l *Ledger) EntryCount() uint64 {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.seq
+}
+
 func (l *Ledger) isReachableLocked(start, target string) bool {
 	visited := map[string]bool{start: true}
 	queue := []string{start}
@@ -294,14 +330,40 @@ func (l *Ledger) isReachableLocked(start, target string) bool {
 	return false
 }
 
-// VerifyIntegrity recomputes all content-addressed hashes and checks DAG structure.
+// VerifyIntegrity recomputes all content-addressed hashes, verifies the strictly
+// sequential append-only hash chain (Seq 1..N, PrevHash links, HeadHash), and checks DAG acyclicity.
 func (l *Ledger) VerifyIntegrity() error {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 
+	total := uint64(len(l.nodes) + len(l.edges))
+	if total != l.seq {
+		return fmt.Errorf("%w: entry count mismatch (have %d, expected %d)", ErrTamperDetected, total, l.seq)
+	}
+	if l.seq == 0 {
+		if l.headHash != "" {
+			return fmt.Errorf("%w: empty ledger has non-empty head hash %s", ErrTamperDetected, l.headHash)
+		}
+		return nil
+	}
+
+	type chainEntry struct {
+		id       string
+		prevHash string
+		present  bool
+	}
+	chain := make([]chainEntry, l.seq)
+
 	for mapKey, n := range l.nodes {
+		if n.Seq == 0 || n.Seq > l.seq {
+			return fmt.Errorf("%w: node %s has out-of-range seq %d", ErrTamperDetected, mapKey, n.Seq)
+		}
+		if chain[n.Seq-1].present {
+			return fmt.Errorf("%w: duplicate seq %d", ErrTamperDetected, n.Seq)
+		}
 		expected := hashCanonical(nodeHashPayload{
 			Seq:          n.Seq,
+			PrevHash:     n.PrevHash,
 			Type:         n.Type,
 			Label:        n.Label,
 			Timestamp:    n.Timestamp,
@@ -316,6 +378,7 @@ func (l *Ledger) VerifyIntegrity() error {
 				return fmt.Errorf("%w: node %s missing parent %s", ErrTamperDetected, n.ID, p)
 			}
 		}
+		chain[n.Seq-1] = chainEntry{id: n.ID, prevHash: n.PrevHash, present: true}
 	}
 
 	// Verify edges and detect cycles via Kahn's topological sort.
@@ -326,8 +389,15 @@ func (l *Ledger) VerifyIntegrity() error {
 	}
 
 	for _, e := range l.edges {
+		if e.Seq == 0 || e.Seq > l.seq {
+			return fmt.Errorf("%w: edge %s has out-of-range seq %d", ErrTamperDetected, e.ID, e.Seq)
+		}
+		if chain[e.Seq-1].present {
+			return fmt.Errorf("%w: duplicate seq %d", ErrTamperDetected, e.Seq)
+		}
 		expected := hashCanonical(edgeHashPayload{
 			Seq:       e.Seq,
+			PrevHash:  e.PrevHash,
 			From:      e.From,
 			To:        e.To,
 			Type:      e.Type,
@@ -343,8 +413,26 @@ func (l *Ledger) VerifyIntegrity() error {
 		if _, ok := l.nodes[e.To]; !ok {
 			return fmt.Errorf("%w: edge %s missing to node %s", ErrTamperDetected, e.ID, e.To)
 		}
+		chain[e.Seq-1] = chainEntry{id: e.ID, prevHash: e.PrevHash, present: true}
 		adj[e.From] = append(adj[e.From], e.To)
 		inDegree[e.To]++
+	}
+
+	// Verify contiguous append-only hash chain 1..N and final HeadHash commitment.
+	for i := uint64(0); i < l.seq; i++ {
+		if !chain[i].present {
+			return fmt.Errorf("%w: missing seq %d in chain", ErrTamperDetected, i+1)
+		}
+		wantPrev := GenesisHash
+		if i > 0 {
+			wantPrev = chain[i-1].id
+		}
+		if chain[i].prevHash != wantPrev {
+			return fmt.Errorf("%w: seq %d prev_hash mismatch (got %s, want %s)", ErrTamperDetected, i+1, chain[i].prevHash, wantPrev)
+		}
+	}
+	if chain[l.seq-1].id != l.headHash {
+		return fmt.Errorf("%w: head hash mismatch (got %s, want %s)", ErrTamperDetected, chain[l.seq-1].id, l.headHash)
 	}
 
 	queue := make([]string, 0, len(l.nodes))
@@ -567,8 +655,10 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 
 // Snapshot is the JSON-serializable representation of a provenance DAG.
 type Snapshot struct {
-	Nodes []Node `json:"nodes"`
-	Edges []Edge `json:"edges"`
+	HeadHash   string `json:"head_hash"`
+	EntryCount uint64 `json:"entry_count"`
+	Nodes      []Node `json:"nodes"`
+	Edges      []Edge `json:"edges"`
 }
 
 // ExportJSON serializes the ledger DAG to JSON.
@@ -577,8 +667,10 @@ func (l *Ledger) ExportJSON() ([]byte, error) {
 	defer l.mu.RUnlock()
 
 	snap := Snapshot{
-		Nodes: make([]Node, 0, len(l.order)),
-		Edges: make([]Edge, 0, len(l.edges)),
+		HeadHash:   l.headHash,
+		EntryCount: l.seq,
+		Nodes:      make([]Node, 0, len(l.order)),
+		Edges:      make([]Edge, 0, len(l.edges)),
 	}
 	for _, id := range l.order {
 		snap.Nodes = append(snap.Nodes, cloneNode(l.nodes[id]))
@@ -596,6 +688,8 @@ func ImportJSON(data []byte) (*Ledger, error) {
 		return nil, fmt.Errorf("ledger: decode snapshot: %w", err)
 	}
 	l := New()
+	l.headHash = snap.HeadHash
+	l.seq = snap.EntryCount
 	for i := range snap.Nodes {
 		n := cloneNode(&snap.Nodes[i])
 		if _, dup := l.nodes[n.ID]; dup {
@@ -603,9 +697,6 @@ func ImportJSON(data []byte) (*Ledger, error) {
 		}
 		l.nodes[n.ID] = &n
 		l.order = append(l.order, n.ID)
-		if n.Seq > l.seq {
-			l.seq = n.Seq
-		}
 	}
 	seenEdges := make(map[string]bool, len(snap.Edges))
 	for i := range snap.Edges {
@@ -619,9 +710,6 @@ func ImportJSON(data []byte) (*Ledger, error) {
 		l.inAdj[e.To] = append(l.inAdj[e.To], &e)
 		if e.Type == EdgeRevokedBy {
 			l.revoked[e.From] = true
-		}
-		if e.Seq > l.seq {
-			l.seq = e.Seq
 		}
 	}
 	if err := l.VerifyIntegrity(); err != nil {

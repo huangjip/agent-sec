@@ -32,6 +32,8 @@ var (
 	ErrBudgetExhausted = errors.New("enclave: per-field entropy budget exhausted")
 )
 
+var defaultFieldDomain = [2]float64{0, 1e6}
+
 // Config controls enclave privacy and query-budget enforcement.
 type Config struct {
 	// MaxEntropyBitsPerField caps cumulative entropy bits queried per (record, field)
@@ -39,6 +41,10 @@ type Config struct {
 	MaxEntropyBitsPerField float64
 	// MinBucketStep prevents degenerate bucket(field, 1) exact-value extraction. Default: 10.0.
 	MinBucketStep float64
+	// FieldDomains maps numeric field names to [min, max] bounds used to compute
+	// exact bucket() entropy cost: max(1, log2(ceil((max-min)/step))).
+	// Undeclared fields default to [0, 1e6].
+	FieldDomains map[string][2]float64
 }
 
 func (c Config) withDefaults() Config {
@@ -47,6 +53,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MinBucketStep <= 0 {
 		c.MinBucketStep = 10.0
+	}
+	if c.FieldDomains != nil {
+		c.FieldDomains = maps.Clone(c.FieldDomains)
 	}
 	return c
 }
@@ -314,7 +323,8 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 		return QueryResult{}, fmt.Errorf("%w: bucket step must be an integer in [%.0f, %.0f]", ErrInvalidQuery, e.cfg.MinBucketStep, maxBucketBound)
 	}
 
-	costs := map[string]float64{fieldIdent.Name: 2.0}
+	cost := e.bucketEntropyCost(fieldIdent.Name, step)
+	costs := map[string]float64{fieldIdent.Name: cost}
 	if err := e.checkBudgetLocked(rec.id, costs); err != nil {
 		return QueryResult{}, err
 	}
@@ -329,6 +339,13 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 	}
 	if math.IsNaN(num) || math.IsInf(num, 0) || math.Abs(num) > maxBucketBound {
 		return QueryResult{}, fmt.Errorf("%w: field %s value out of bucketable range", ErrInvalidQuery, fieldIdent.Name)
+	}
+
+	dom := e.fieldDomain(fieldIdent.Name)
+	if num < dom[0] {
+		num = dom[0]
+	} else if num >= dom[1] {
+		num = math.Nextafter(dom[1], dom[0])
 	}
 
 	stepInt := int64(step)
@@ -347,6 +364,23 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 		EntropyBits: totalBits,
 		QueryNodeID: qNodeID,
 	}, nil
+}
+
+func (e *Enclave) fieldDomain(field string) [2]float64 {
+	dom, ok := e.cfg.FieldDomains[field]
+	if !ok || math.IsNaN(dom[0]) || math.IsNaN(dom[1]) || math.IsInf(dom[0], 0) || math.IsInf(dom[1], 0) || dom[1] <= dom[0] {
+		return defaultFieldDomain
+	}
+	return dom
+}
+
+func (e *Enclave) bucketEntropyCost(field string, step float64) float64 {
+	dom := e.fieldDomain(field)
+	buckets := math.Ceil((dom[1] - dom[0]) / step)
+	if buckets < 1 {
+		buckets = 1
+	}
+	return math.Max(1.0, math.Log2(buckets))
 }
 
 // validateBoolExpr enforces a strict AST whitelist: only logical combinations
