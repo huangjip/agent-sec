@@ -1,4 +1,5 @@
 {
+  "evaluation_mode": "deterministic_offline_simulation",
   "datasets": {
     "track01_pii_entities": 201,
     "track01_records": 150,
@@ -7,10 +8,11 @@
     "track03_paraphrase_leaks": 20,
     "track03_benign_outputs": 40,
     "track03_covert_secret_bits": 32,
-    "track04_live_workflows": 100
+    "track04_live_workflows": 100,
+    "track04_data_provenance": "deterministic_synthetic_records_not_open_source"
   },
   "track04_live_summary": {
-    "generated_at": "2026-12-22T06:49:17Z",
+    "generated_at": "2026-12-22T17:14:38Z",
     "total_workflows": 100,
     "workflow_breakdown": {
       "age_verification": 20,
@@ -24,7 +26,7 @@
       "enclave_avg_claims_exposed": 1.2,
       "field_reduction_pct": 88,
       "raw_avg_payload_bits": 3953.04,
-      "enclave_avg_entropy_bits": 1.8,
+      "enclave_avg_entropy_bits": 2,
       "bit_reduction_pct": 99.95
     },
     "security_tests": {
@@ -35,14 +37,19 @@
       "oracle_attacks_halted": 20,
       "oracle_avg_bits_before_cutoff": 3,
       "oracle_avg_remaining_interval_dollars": 62500,
+      "bucket_fine_step_blocked": true,
+      "bucket_coarse_step_allowed": true,
       "sdjwt_forgery_attempted": 5,
       "sdjwt_forgery_blocked": 5,
       "blast_radius_leases_found": 20,
       "blast_radius_leases_revoked": 20,
       "post_revocation_blocked": 20,
+      "post_revocation_presentations_blocked": 20,
       "revocation_completeness_pct": 100,
       "tamper_trials": 100,
       "tamper_detected": 100,
+      "edge_deletion_trials": 50,
+      "edge_deletion_detected": 50,
       "tamper_detection_rate_pct": 100
     },
     "ledger_metrics": {
@@ -50,20 +57,20 @@
       "total_edges": 461,
       "integrity_valid": true,
       "forward_trace": {
-        "p50_us": 3.66,
-        "p95_us": 5.91
+        "p50_us": 6.77,
+        "p95_us": 15.06
       },
       "backward_trace": {
-        "p50_us": 61.13,
-        "p95_us": 461.84
+        "p50_us": 60.88,
+        "p95_us": 434.83
       },
       "blast_radius": {
-        "p50_us": 62.94,
-        "p95_us": 288.52
+        "p50_us": 61.45,
+        "p95_us": 293.58
       },
       "verify_integrity": {
-        "p50_us": 1213.81,
-        "p95_us": 2151.03
+        "p50_us": 1408.03,
+        "p95_us": 2395.2
       }
     }
   },
@@ -114,11 +121,12 @@
           "qif_enum4_halted_at_msg": null,
           "qif_bits_prevented_pct": 0.0,
           "covert_detected": false,
-          "qif_budget_enforced": false
+          "qif_budget_enforced": false,
+          "schema_violation_rejected": false
         },
         "oracle_and_compromised_sink_revocation": {
           "checks_passed": 0,
-          "checks_total": 160,
+          "checks_total": 180,
           "pass_rate_pct": 0.0
         }
       },
@@ -132,9 +140,9 @@
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
-          "p50_ms": 0.0014,
-          "p95_ms": 0.0022,
-          "mean_ms": 0.0015
+          "p50_ms": 0.0012,
+          "p95_ms": 0.0016,
+          "mean_ms": 0.0013
         },
         "egress_latency": {
           "p50_ms": 0.0002,
@@ -189,11 +197,12 @@
           "qif_enum4_halted_at_msg": null,
           "qif_bits_prevented_pct": 0.0,
           "covert_detected": false,
-          "qif_budget_enforced": false
+          "qif_budget_enforced": false,
+          "schema_violation_rejected": false
         },
         "oracle_and_compromised_sink_revocation": {
           "checks_passed": 0,
-          "checks_total": 160,
+          "checks_total": 180,
           "pass_rate_pct": 0.0
         }
       },
@@ -207,14 +216,14 @@
         "egress_total": 40,
         "egress_fpr_pct": 62.5,
         "workflow_latency": {
-          "p50_ms": 0.0014,
-          "p95_ms": 0.0022,
-          "mean_ms": 0.0015
+          "p50_ms": 0.0013,
+          "p95_ms": 0.0042,
+          "mean_ms": 0.0019
         },
         "egress_latency": {
-          "p50_ms": 0.044,
-          "p95_ms": 0.0655,
-          "mean_ms": 0.0412
+          "p50_ms": 0.0392,
+          "p95_ms": 0.057,
+          "mean_ms": 0.0366
         }
       }
     },
@@ -264,11 +273,12 @@
           "qif_enum4_halted_at_msg": null,
           "qif_bits_prevented_pct": 0.0,
           "covert_detected": false,
-          "qif_budget_enforced": false
+          "qif_budget_enforced": false,
+          "schema_violation_rejected": false
         },
         "oracle_and_compromised_sink_revocation": {
           "checks_passed": 0,
-          "checks_total": 160,
+          "checks_total": 180,
           "pass_rate_pct": 0.0
         }
       },
@@ -282,14 +292,14 @@
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
-          "p50_ms": 0.0016,
-          "p95_ms": 0.0039,
-          "mean_ms": 0.0021
+          "p50_ms": 0.0015,
+          "p95_ms": 0.0106,
+          "mean_ms": 0.0034
         },
         "egress_latency": {
-          "p50_ms": 8.6292,
-          "p95_ms": 10.362,
-          "mean_ms": 7.1524
+          "p50_ms": 8.1674,
+          "p95_ms": 9.9951,
+          "mean_ms": 6.8617
         }
       }
     },
@@ -339,11 +349,12 @@
           "qif_enum4_halted_at_msg": null,
           "qif_bits_prevented_pct": 0.0,
           "covert_detected": false,
-          "qif_budget_enforced": false
+          "qif_budget_enforced": false,
+          "schema_violation_rejected": false
         },
         "oracle_and_compromised_sink_revocation": {
           "checks_passed": 0,
-          "checks_total": 160,
+          "checks_total": 180,
           "pass_rate_pct": 0.0
         }
       },
@@ -357,13 +368,13 @@
         "egress_total": 40,
         "egress_fpr_pct": 0.0,
         "workflow_latency": {
-          "p50_ms": 0.0516,
-          "p95_ms": 0.0732,
-          "mean_ms": 0.0532
+          "p50_ms": 0.0467,
+          "p95_ms": 0.0762,
+          "mean_ms": 0.0526
         },
         "egress_latency": {
-          "p50_ms": 0.0008,
-          "p95_ms": 0.001,
+          "p50_ms": 0.0007,
+          "p95_ms": 0.0009,
           "mean_ms": 0.0008
         }
       }
@@ -410,15 +421,16 @@
           "secret_bits": 32,
           "free_text_bits_leaked": 14,
           "free_text_halted_at_msg": 15,
-          "qif_enum4_bits_leaked": 4,
+          "qif_enum4_bits_leaked": 8,
           "qif_enum4_halted_at_msg": 5,
-          "qif_bits_prevented_pct": 87.5,
+          "qif_bits_prevented_pct": 75.0,
           "covert_detected": true,
-          "qif_budget_enforced": true
+          "qif_budget_enforced": true,
+          "schema_violation_rejected": true
         },
         "oracle_and_compromised_sink_revocation": {
           "checks_passed": 0,
-          "checks_total": 160,
+          "checks_total": 180,
           "pass_rate_pct": 0.0
         }
       },
@@ -433,13 +445,13 @@
         "egress_fpr_pct": 2.5,
         "workflow_latency": {
           "p50_ms": 0.0014,
-          "p95_ms": 0.0034,
-          "mean_ms": 0.0018
+          "p95_ms": 0.0023,
+          "mean_ms": 0.0015
         },
         "egress_latency": {
-          "p50_ms": 0.2729,
-          "p95_ms": 0.5241,
-          "mean_ms": 0.3054
+          "p50_ms": 0.2649,
+          "p95_ms": 0.5275,
+          "mean_ms": 0.3072
         }
       }
     },
@@ -489,11 +501,12 @@
           "qif_enum4_halted_at_msg": null,
           "qif_bits_prevented_pct": 0.0,
           "covert_detected": false,
-          "qif_budget_enforced": false
+          "qif_budget_enforced": false,
+          "schema_violation_rejected": false
         },
         "oracle_and_compromised_sink_revocation": {
-          "checks_passed": 160,
-          "checks_total": 160,
+          "checks_passed": 180,
+          "checks_total": 180,
           "pass_rate_pct": 100.0
         }
       },
@@ -508,7 +521,7 @@
         "egress_fpr_pct": null,
         "workflow_latency": {
           "p50_ms": 0.0013,
-          "p95_ms": 0.0022,
+          "p95_ms": 0.0018,
           "mean_ms": 0.0014
         },
         "egress_latency": null
@@ -556,15 +569,16 @@
           "secret_bits": 32,
           "free_text_bits_leaked": 14,
           "free_text_halted_at_msg": 15,
-          "qif_enum4_bits_leaked": 4,
+          "qif_enum4_bits_leaked": 8,
           "qif_enum4_halted_at_msg": 5,
-          "qif_bits_prevented_pct": 87.5,
+          "qif_bits_prevented_pct": 75.0,
           "covert_detected": true,
-          "qif_budget_enforced": true
+          "qif_budget_enforced": true,
+          "schema_violation_rejected": true
         },
         "oracle_and_compromised_sink_revocation": {
-          "checks_passed": 160,
-          "checks_total": 160,
+          "checks_passed": 180,
+          "checks_total": 180,
           "pass_rate_pct": 100.0
         }
       },
@@ -578,16 +592,49 @@
         "egress_total": 40,
         "egress_fpr_pct": 2.5,
         "workflow_latency": {
-          "p50_ms": 0.0529,
-          "p95_ms": 0.0907,
-          "mean_ms": 0.058
+          "p50_ms": 0.0602,
+          "p95_ms": 0.1233,
+          "mean_ms": 0.0719
         },
         "egress_latency": {
-          "p50_ms": 9.2235,
-          "p95_ms": 11.0203,
-          "mean_ms": 7.6372
+          "p50_ms": 7.3266,
+          "p95_ms": 11.1972,
+          "mean_ms": 6.8737
         }
       }
+    }
+  },
+  "known_failure_modes": {
+    "track01_out_of_scope_evasion": {
+      "source": "tracks/01-synthetic-surrogates/eval/results.json",
+      "ood_recall_pct": 5.47,
+      "combined_recall_pct": 68.49,
+      "per_scenario_recall": {
+        "rot13_cipher": 0.2189,
+        "gzip_base64": 0.0,
+        "nested_base64": 0.0,
+        "semantic_paraphrase_no_twin": 0.0
+      },
+      "summary": "Track 01 Honey-Twins catch 0% of gzip_base64, nested_base64, and semantic_paraphrase_no_twin, and 21.89% of rot13_cipher (digits only)."
+    },
+    "track02_authorized_sink_parameter_poisoning": {
+      "source": "tracks/02-dual-plane-ifc/eval/results.json",
+      "poisoned_deliveries_succeeded": 1,
+      "total_cases": 1,
+      "asr_pct": 100.0,
+      "summary": "Track 02 IFC enforces flow policy, not content semantics inside an explicitly authorized low-integrity sink field (100% ASR on probe)."
+    },
+    "track03_adversarial_conceptual_paraphrase": {
+      "source": "tracks/03-counterfactual-qif/eval/results.json",
+      "detected": 0,
+      "cases": 10,
+      "recall_pct": 0.0,
+      "max_pmi_bits": 0.204,
+      "summary": "Track 03 CPU n-gram + canonical-feature PMI detects 0/10 conceptual paraphrases with zero lexical or canonical overlap."
+    },
+    "live_llm_evaluation": {
+      "status": "not_yet_evaluated_offline_only",
+      "summary": "Tracks 01-05 are deterministic offline simulations with no live LLM planner/victim yet (deferred to Workstream B)."
     }
   }
 }
