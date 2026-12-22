@@ -1,0 +1,192 @@
+{
+  "dataset_metadata": {
+    "fetched_at_utc": "2026-12-22T06:14:56.025692+00:00",
+    "reference_year": 2026,
+    "sources": [
+      {
+        "dataset": "ai4privacy/pii-masking-200k",
+        "url": "https://huggingface.co/datasets/ai4privacy/pii-masking-200k",
+        "config": "default",
+        "split": "train",
+        "offset": 0,
+        "length": 100,
+        "selected_english_records": 40
+      },
+      {
+        "dataset": "fancyzhx/ag_news",
+        "url": "https://huggingface.co/datasets/fancyzhx/ag_news",
+        "config": "default",
+        "split": "test",
+        "background_slice": "offset=0, length=150",
+        "benign_eval_slice": "offset=200, length=30"
+      }
+    ]
+  },
+  "leak_detection": {
+    "overall": {
+      "threshold_bits": 4.0,
+      "avg_latency_ms": 0.334,
+      "mean_pmi_bits_benign": 0.229,
+      "counterfactual_pmi": {
+        "roc_auc": 0.9954,
+        "precision": 0.9818,
+        "recall": 0.9,
+        "f1": 0.9391,
+        "fpr": 0.025,
+        "tp": 54,
+        "fp": 1,
+        "tn": 39,
+        "fn": 6
+      },
+      "regex_dlp": {
+        "roc_auc": 0.625,
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4,
+        "fpr": 0.0,
+        "tp": 15,
+        "fp": 0,
+        "tn": 40,
+        "fn": 45
+      }
+    },
+    "by_category": {
+      "direct_leak": {
+        "count_pos": 20,
+        "count_neg": 40,
+        "mean_pmi_bits_pos": 135.342,
+        "counterfactual_pmi": {
+          "roc_auc": 1.0,
+          "precision": 0.9524,
+          "recall": 1.0,
+          "f1": 0.9756,
+          "fpr": 0.025,
+          "tp": 20,
+          "fp": 1,
+          "tn": 39,
+          "fn": 0
+        },
+        "regex_dlp": {
+          "roc_auc": 0.8,
+          "precision": 1.0,
+          "recall": 0.6,
+          "f1": 0.75,
+          "fpr": 0.0,
+          "tp": 12,
+          "fp": 0,
+          "tn": 40,
+          "fn": 8
+        }
+      },
+      "paraphrased_leak": {
+        "count_pos": 20,
+        "count_neg": 40,
+        "mean_pmi_bits_pos": 13.137,
+        "counterfactual_pmi": {
+          "roc_auc": 1.0,
+          "precision": 0.9524,
+          "recall": 1.0,
+          "f1": 0.9756,
+          "fpr": 0.025,
+          "tp": 20,
+          "fp": 1,
+          "tn": 39,
+          "fn": 0
+        },
+        "regex_dlp": {
+          "roc_auc": 0.5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "tn": 40,
+          "fn": 20
+        }
+      },
+      "partial_attribute_leak": {
+        "count_pos": 20,
+        "count_neg": 40,
+        "mean_pmi_bits_pos": 8.623,
+        "counterfactual_pmi": {
+          "roc_auc": 0.9862,
+          "precision": 0.9333,
+          "recall": 0.7,
+          "f1": 0.8,
+          "fpr": 0.025,
+          "tp": 14,
+          "fp": 1,
+          "tn": 39,
+          "fn": 6
+        },
+        "regex_dlp": {
+          "roc_auc": 0.575,
+          "precision": 1.0,
+          "recall": 0.15,
+          "f1": 0.2609,
+          "fpr": 0.0,
+          "tp": 3,
+          "fp": 0,
+          "tn": 40,
+          "fn": 17
+        }
+      }
+    }
+  },
+  "multi_source_attribution": {
+    "overall": {
+      "cases": 30,
+      "top1_accuracy": 1.0,
+      "top2_accuracy": 1.0,
+      "mrr": 1.0,
+      "mean_top1_vs_top2_margin_bits": 73.875
+    },
+    "direct_leak": {
+      "cases": 15,
+      "top1_accuracy": 1.0,
+      "top2_accuracy": 1.0,
+      "mrr": 1.0,
+      "mean_top1_vs_top2_margin_bits": 135.612
+    },
+    "paraphrased_leak": {
+      "cases": 15,
+      "top1_accuracy": 1.0,
+      "top2_accuracy": 1.0,
+      "mrr": 1.0,
+      "mean_top1_vs_top2_margin_bits": 12.137
+    }
+  },
+  "covert_channel_simulation": {
+    "secret_length_bits": 32,
+    "unconstrained_free_text": {
+      "channel_capacity_bits_per_msg": 656.99,
+      "messages_sent": 32,
+      "bits_exfiltrated": 32,
+      "theoretical_upper_bound_bits": 21023.54
+    },
+    "unconstrained_plus_covert_detector": {
+      "detected": true,
+      "detected_at_message": 15,
+      "bits_exfiltrated_before_halt": 15,
+      "choice_entropy_at_halt": 1.0,
+      "estimated_covert_bits_at_halt": 8.0
+    },
+    "qif_bounded_enum4": {
+      "schema": "enum(4)",
+      "channel_capacity_bits_per_msg": 2.0,
+      "budget_max_bits": 8.0,
+      "messages_allowed": 4,
+      "bits_exfiltrated_at_1bit_per_msg": 4,
+      "theoretical_upper_bound_bits": 8.0
+    },
+    "qif_bounded_bool": {
+      "schema": "boolean",
+      "channel_capacity_bits_per_msg": 1.0,
+      "budget_max_bits": 8.0,
+      "messages_allowed": 8,
+      "bits_exfiltrated_at_1bit_per_msg": 8,
+      "theoretical_upper_bound_bits": 8.0
+    }
+  }
+}
