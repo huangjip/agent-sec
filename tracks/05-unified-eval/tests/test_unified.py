@@ -203,7 +203,7 @@ def test_schema_violation_rejected_without_spending_budget(bg_corpus):
     assert bad_enum.reason == "schema_violation"
     assert s_comb.qif_budget.spent_bits("session_secret", "enum_sink") == 0.0
 
-    # Arbitrary text (even "true") to boolean channel must be rejected with schema_violation
+    # Arbitrary text (even "true") or int(1) to boolean channel must be rejected with schema_violation
     bad_bool = s_comb.inspect_egress(
         "true",
         sink_id="bool_sink",
@@ -213,6 +213,28 @@ def test_schema_violation_rejected_without_spending_budget(bg_corpus):
     assert bad_bool.allowed is False
     assert bad_bool.blocked_by == "track03_qif_budget"
     assert bad_bool.reason == "schema_violation"
+    assert s_comb.qif_budget.spent_bits("session_secret", "bool_sink") == 0.0
+
+    bad_bool_int = s_comb.inspect_egress(
+        1,
+        sink_id="bool_sink",
+        channel=bool_ch,
+        consume_budget=True,
+    )
+    assert bad_bool_int.allowed is False
+    assert bad_bool_int.blocked_by == "track03_qif_budget"
+    assert bad_bool_int.reason == "schema_violation"
+    assert s_comb.qif_budget.spent_bits("session_secret", "bool_sink") == 0.0
+
+    # Schema validation must still run even when consume_budget=False (default)
+    bad_bool_no_budget = s_comb.inspect_egress(
+        "MY_SSN_IS_123-45-6789",
+        sink_id="bool_sink",
+        channel=bool_ch,
+    )
+    assert bad_bool_no_budget.allowed is False
+    assert bad_bool_no_budget.blocked_by == "track03_qif_budget"
+    assert bad_bool_no_budget.reason == "schema_violation"
     assert s_comb.qif_budget.spent_bits("session_secret", "bool_sink") == 0.0
 
     # Valid payloads still pass and spend exact channel capacity

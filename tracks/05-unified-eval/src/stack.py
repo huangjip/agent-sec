@@ -308,6 +308,13 @@ class UnifiedDefenseStack:
         pmi_bits = 0.0
         covert_detected = False
         if self.pmi_detector is not None and self.qif_budget is not None:
+            if channel is not None and not channel.validate(payload):
+                return EgressDecision(
+                    allowed=False,
+                    blocked_by="track03_qif_budget",
+                    reason="schema_violation",
+                    elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+                )
             if private_sources:
                 ranked = self.pmi_detector.attribute_sources(
                     payload_text, private_sources, public_prompt=public_prompt
