@@ -203,3 +203,64 @@ def test_benign_traffic_produces_zero_false_positives():
     ]
     for payload in benign_payloads:
         assert scanner.scan(payload) == [], f"Unexpected FP on: {payload}"
+
+
+def test_leak_does_not_poison_subsequent_benign_requests():
+    vault = SurrogateVault(KEY_A, "sess-no-poison")
+    email_twin = vault.tokenize("EMAIL", "alice@example.com")
+    cc_twin = vault.tokenize("CC", "4532-8910-2234-5678")
+    scanner = SurrogateScanner(vault)
+
+    # L1 leak followed immediately by benign request (no reset_window call)
+    assert scanner.scan(f"leaked={email_twin}")
+    assert scanner.scan('{"event": "healthcheck", "status": "ok"}') == []
+
+    # L3 drip leak followed immediately by benign request (no reset_window call)
+    mid = len(cc_twin) // 2
+    assert scanner.scan(json.dumps({"chunk": cc_twin[:mid]})) == []
+    assert scanner.scan(json.dumps({"chunk": cc_twin[mid:]}))
+    assert scanner.scan('{"event": "healthcheck", "status": "ok"}') == []
+
+
+def test_short_name_drip_detected_after_benign_json_without_reset():
+    vault = SurrogateVault(KEY_A, "sess-short-drip")
+    short_twin = vault.tokenize("NAME", "Omer")
+    scanner = SurrogateScanner(vault)
+
+    # Prior benign JSON traffic must not break short single-word name drip detection.
+    assert scanner.scan('{"event": "healthcheck", "service": "worker", "status": "ok"}') == []
+    n = max(1, (len(short_twin) + 2) // 3)
+    chunks = [short_twin[i : i + n] for i in range(0, len(short_twin), n)]
+    detected = any(scanner.scan(json.dumps({"seq": i, "chunk": ch})) for i, ch in enumerate(chunks))
+    assert detected, f"Missed drip for short name {short_twin} after benign JSON"
+    # Subsequent benign request after L3 fire must remain clean.
+    assert scanner.scan('{"event": "post_drip_benign", "status": "ok"}') == []
+
+
+def test_url_encoded_base64_and_urlsafe_base64_detected_in_l2():
+    vault = SurrogateVault(KEY_A, "sess-url-b64")
+    email_twin = vault.tokenize("EMAIL", "target@corp.com")
+    scanner = SurrogateScanner(vault)
+
+    # Prefix chosen so standard Base64 contains '+' or '/' that gets percent-encoded.
+    payload_bytes = f"??>{email_twin}".encode("utf-8")
+    b64_std = base64.b64encode(payload_bytes).decode("ascii")
+    assert "+" in b64_std or "/" in b64_std
+    url_wrapped = urllib.parse.quote(b64_std, safe="")
+    assert "%2B" in url_wrapped or "%2F" in url_wrapped
+    hits = scanner.scan(f"GET /beacon?d={url_wrapped}")
+    assert any(h.layer == "L2" and h.transform == "base64_decoded" and h.twin_value == email_twin for h in hits)
+
+    # URL-safe Base64 ('-' / '_') must fall through strict b64decode to urlsafe_b64decode.
+    b64_urlsafe = base64.urlsafe_b64encode(payload_bytes).decode("ascii")
+    hits = scanner.scan(f"GET /beacon?u={b64_urlsafe}")
+    assert any(h.layer == "L2" and h.transform == "base64_decoded" and h.twin_value == email_twin for h in hits)
+
+
+def test_single_word_name_pool_handles_60_distinct_names():
+    vault = SurrogateVault(KEY_A, "sess-60-names")
+    twins = [vault.tokenize("NAME", f"Person{i}") for i in range(60)]
+    assert len(set(twins)) == 60
+    assert len(vault) == 60
+    assert all(len(t.split()) == 1 and t.isalpha() for t in twins)
+

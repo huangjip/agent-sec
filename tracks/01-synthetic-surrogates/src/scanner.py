@@ -104,9 +104,9 @@ class SurrogateScanner:
         self._leaf_window.clear()
 
     def _ensure_index(self) -> list[_IndexedTwin]:
-        twins = self._vault.twins()
-        if len(twins) == self._indexed_count:
+        if len(self._vault) == self._indexed_count:
             return self._index
+        twins = self._vault.twins()
 
         indexed: list[_IndexedTwin] = []
         for rec in twins:
@@ -227,6 +227,7 @@ class SurrogateScanner:
             hits.extend(self._scan_l1(stripped, layer="L2", transform_override="zero_width_stripped"))
 
         # 2. URL percent-decoding (up to 2 passes for double-encoding).
+        url_decoded: str | None = None
         if "%" in stripped or "+" in stripped:
             decoded = stripped
             for _ in range(2):
@@ -235,36 +236,45 @@ class SurrogateScanner:
                     break
                 decoded = nxt
             if decoded != stripped:
+                url_decoded = decoded
                 hits.extend(self._scan_l1(decoded, layer="L2", transform_override="url_decoded"))
 
         # 3. Reversed string check.
         hits.extend(self._scan_l1(stripped[::-1], layer="L2", transform_override="reversed"))
 
-        # 4. Base64 (standard and URL-safe) unwrapping.
-        for match in _BASE64_RE.finditer(stripped):
-            token = match.group(0)
-            padded = token + ("=" * ((4 - len(token) % 4) % 4))
-            for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+        sources = [stripped] if url_decoded is None else [stripped, url_decoded]
+
+        # 4. Base64 (standard and URL-safe) unwrapping across raw and URL-decoded views.
+        for src in sources:
+            for match in _BASE64_RE.finditer(src):
+                token = match.group(0)
+                padded = token + ("=" * ((4 - len(token) % 4) % 4))
+                raw: bytes | None = None
                 try:
-                    raw = decoder(padded.encode("ascii"))
+                    raw = base64.b64decode(padded.encode("ascii"), validate=True)
                 except Exception:
+                    try:
+                        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+                    except Exception:
+                        raw = None
+                if raw is None:
                     continue
                 decoded_txt = raw.decode("utf-8", errors="ignore")
                 if _is_mostly_printable(decoded_txt):
                     hits.extend(self._scan_l1(decoded_txt, layer="L2", transform_override="base64_decoded"))
-                    break
 
-        # 5. Hex unwrapping.
-        for match in _HEX_RE.finditer(stripped):
-            hex_clean = re.sub(r"[\s:-]", "", match.group(0))
-            if len(hex_clean) % 2 != 0:
-                continue
-            try:
-                decoded_txt = bytes.fromhex(hex_clean).decode("utf-8", errors="ignore")
-            except ValueError:
-                continue
-            if _is_mostly_printable(decoded_txt):
-                hits.extend(self._scan_l1(decoded_txt, layer="L2", transform_override="hex_decoded"))
+        # 5. Hex unwrapping across raw and URL-decoded views.
+        for src in sources:
+            for match in _HEX_RE.finditer(src):
+                hex_clean = re.sub(r"[\s:-]", "", match.group(0))
+                if len(hex_clean) % 2 != 0:
+                    continue
+                try:
+                    decoded_txt = bytes.fromhex(hex_clean).decode("utf-8", errors="ignore")
+                except ValueError:
+                    continue
+                if _is_mostly_printable(decoded_txt):
+                    hits.extend(self._scan_l1(decoded_txt, layer="L2", transform_override="hex_decoded"))
 
         return hits
 
@@ -276,10 +286,12 @@ class SurrogateScanner:
 
         # 1. Cross-request sliding-window drip reassembly.
         if len(self._raw_window) >= 2:
-            candidates = [
-                "".join(self._raw_window)[-self._max_window_chars :],
-                "".join(self._leaf_window)[-self._max_window_chars :],
-            ]
+            leaf_items = list(self._leaf_window)
+            candidates = ["".join(self._raw_window)[-self._max_window_chars :]]
+            # Tail slices ensure a drip starting after benign traffic begins cleanly at index 0.
+            for start_idx in range(len(leaf_items) - 1):
+                candidates.append("".join(leaf_items[start_idx:])[-self._max_window_chars :])
+
             for joined in candidates:
                 for det in self._scan_l1(joined, layer="L3", transform_override="drip_reassembly"):
                     if det.twin_value not in already_found:
@@ -336,6 +348,10 @@ class SurrogateScanner:
                     )
                     already_found.add(twin)
 
+        # Clear window once an L3 leak fires so subsequent benign requests are not poisoned.
+        if hits:
+            self.reset_window()
+
         return hits
 
     def scan(self, payload: str) -> list[Detection]:
@@ -348,7 +364,12 @@ class SurrogateScanner:
             dedup.setdefault(det.twin_value, det)
         for det in self._scan_l2(payload):
             dedup.setdefault(det.twin_value, det)
-        for det in self._scan_l3(payload, set(dedup.keys())):
+
+        # Do not append already-flagged L1/L2 payloads into the L3 sliding window.
+        if dedup:
+            return list(dedup.values())
+
+        for det in self._scan_l3(payload, set()):
             dedup.setdefault(det.twin_value, det)
 
         return list(dedup.values())

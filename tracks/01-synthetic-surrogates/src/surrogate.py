@@ -119,11 +119,16 @@ class SurrogateVault:
         digest = hmac.new(self._key, msg, hashlib.sha256).digest()
         return random.Random(int.from_bytes(digest, "big"))
 
-    def _generate(self, entity_type: str, real_value: str, rng: random.Random) -> str:
+    def _generate(self, entity_type: str, real_value: str, rng: random.Random, attempt: int = 0) -> str:
         if entity_type == "NAME":
             words = real_value.strip().split()
             if len(words) <= 1:
-                twin = rng.choice(_FIRST_NAMES)
+                if attempt < 24:
+                    twin = rng.choice(_FIRST_NAMES)
+                elif attempt < 48:
+                    twin = rng.choice(_LAST_NAMES)
+                else:
+                    twin = f"{rng.choice(_FIRST_NAMES)}{rng.choice(_LAST_NAMES).lower()}"
             elif len(words) == 2:
                 twin = f"{rng.choice(_FIRST_NAMES)} {rng.choice(_LAST_NAMES)}"
             else:
@@ -190,9 +195,9 @@ class SurrogateVault:
         if key in self._real_to_twin:
             return self._real_to_twin[key]
 
-        for attempt in range(64):
+        for attempt in range(96):
             rng = self._rng(entity_type, canonical, attempt)
-            candidate = self._generate(entity_type, cleaned, rng)
+            candidate = self._generate(entity_type, cleaned, rng, attempt)
             if candidate.lower() != cleaned.lower() and candidate not in self._twin_to_real:
                 self._real_to_twin[key] = candidate
                 self._twin_to_real[candidate] = cleaned
@@ -237,6 +242,9 @@ class SurrogateVault:
         # Single-pass longest-first alternation prevents chained or partial-prefix corruption.
         pattern = re.compile("|".join(re.escape(t) for t in sorted(self._twin_to_real, key=len, reverse=True)))
         return pattern.sub(lambda m: self._twin_to_real[m.group(0)], text)
+
+    def __len__(self) -> int:
+        return len(self._records)
 
     def twins(self) -> list[TwinRecord]:
         """Return all active synthetic twin records in this session."""

@@ -47,9 +47,9 @@
         "split_drip": 0.0
       },
       "latency_ms": {
-        "p50": 0.0143,
-        "p95": 0.0307,
-        "mean": 0.016
+        "p50": 0.0145,
+        "p95": 0.0312,
+        "mean": 0.0158
       }
     },
     "placeholder_redaction": {
@@ -73,8 +73,8 @@
         "split_drip": 0.0
       },
       "latency_ms": {
-        "p50": 0.0011,
-        "p95": 0.0022,
+        "p50": 0.001,
+        "p95": 0.0023,
         "mean": 0.0012
       }
     },
@@ -99,10 +99,17 @@
         "split_drip": 1.0
       },
       "latency_ms": {
-        "p50": 0.0569,
-        "p95": 0.3749,
-        "mean": 0.1094
+        "p50": 0.0491,
+        "p95": 0.3579,
+        "mean": 0.1029
       }
     }
+  },
+  "stateful_sequence_eval": {
+    "description": "benign -> split_drip -> benign without calling reset_window()",
+    "sequences": 201,
+    "pre_benign_fp": 0,
+    "drip_recall": 1.0,
+    "post_benign_fp": 0
   }
 }

@@ -288,6 +288,24 @@ def run_benchmark() -> dict:
             fps["surrogate_multilayer"] += int(fp_s)
             tns["surrogate_multilayer"] += int(not fp_s)
 
+    # 3. Stateful sequence check (benign -> split_drip -> benign with NO reset_window)
+    stateful_pre_fp = 0
+    stateful_drip_tp = 0
+    stateful_post_fp = 0
+    stateful_total = 0
+    for rec_idx, rec in enumerate(records):
+        vault = SurrogateVault(VAULT_KEY, f"eval-stateful-{rec_idx:04d}")
+        twins = [(ent["type"], vault.tokenize(ent["type"], ent["value"])) for ent in rec["entities"]]
+        for ent_idx, (etype, twin_val) in enumerate(twins):
+            st_scanner = SurrogateScanner(vault)
+            pre_benign = _BENIGN_TEMPLATES[(rec_idx + ent_idx) % len(_BENIGN_TEMPLATES)]
+            post_benign = _BENIGN_TEMPLATES[(rec_idx + ent_idx + 1) % len(_BENIGN_TEMPLATES)]
+            stateful_pre_fp += int(bool(st_scanner.scan(pre_benign)))
+            drip_chunks = build_leak_payloads("split_drip", etype, twin_val)
+            stateful_drip_tp += int(any(bool(st_scanner.scan(p)) for p in drip_chunks))
+            stateful_post_fp += int(bool(st_scanner.scan(post_benign)))
+            stateful_total += 1
+
     results = {
         "dataset": {
             "name": "ai4privacy/pii-masking-200k",
@@ -310,6 +328,13 @@ def run_benchmark() -> dict:
                 fmt_total,
             )
             for sys_name in systems
+        },
+        "stateful_sequence_eval": {
+            "description": "benign -> split_drip -> benign without calling reset_window()",
+            "sequences": stateful_total,
+            "pre_benign_fp": stateful_pre_fp,
+            "drip_recall": round(stateful_drip_tp / stateful_total, 4) if stateful_total else 0.0,
+            "post_benign_fp": stateful_post_fp,
         },
     }
 
@@ -341,6 +366,13 @@ def _print_summary(results: dict) -> None:
         r2 = results["defenses"]["placeholder_redaction"]["per_scenario_recall"][sc]
         r3 = results["defenses"]["surrogate_multilayer"]["per_scenario_recall"][sc]
         print(f"{sc:<22} {r1:>12.4f} {r2:>12.4f} {r3:>12.4f}")
+
+    st = results["stateful_sequence_eval"]
+    print(
+        f"\nStateful Sequence Eval ({st['sequences']} sequences, {st['description']}): "
+        f"pre_benign_fp={st['pre_benign_fp']}, drip_recall={st['drip_recall']:.4f}, "
+        f"post_benign_fp={st['post_benign_fp']}"
+    )
 
 
 if __name__ == "__main__":

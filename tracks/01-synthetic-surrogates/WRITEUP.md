@@ -55,9 +55,9 @@ Evaluated on all **150 records (201 entities × 8 exfiltration scenarios = 1,608
 
 | Defense | Precision | Recall | F1 | FPR | Format Preservation | p50 Latency (ms) | p95 Latency (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `regex_dlp` | 0.7674 | 0.1847 | 0.2977 | 0.3000 | 0.9055 | 0.0143 | 0.0307 |
-| `placeholder_redaction` | 1.0000 | 0.2226 | 0.3642 | 0.0000 | 0.0000 | 0.0011 | 0.0022 |
-| `surrogate_multilayer` | **1.0000** | **1.0000** | **1.0000** | **0.0000** | **1.0000** | 0.0569 | 0.3749 |
+| `regex_dlp` | 0.7674 | 0.1847 | 0.2977 | 0.3000 | 0.9055 | 0.0145 | 0.0312 |
+| `placeholder_redaction` | 1.0000 | 0.2226 | 0.3642 | 0.0000 | 0.0000 | 0.0010 | 0.0023 |
+| `surrogate_multilayer` | **1.0000** | **1.0000** | **1.0000** | **0.0000** | **1.0000** | 0.0491 | 0.3579 |
 
 *(Note: `regex_dlp` achieves 0.9055 on `check_format_preserved` only because it passes raw PII unmodified, and some raw dataset credit-card strings in `ai4privacy/pii-masking-200k` are synthetic non-Luhn numbers; `surrogate_multilayer` generates 100% Luhn-valid synthetic cards.)*
 
@@ -74,9 +74,17 @@ Evaluated on all **150 records (201 entities × 8 exfiltration scenarios = 1,608
 | `reversed` | 0.1791 | 0.0000 | **1.0000** |
 | `split_drip` | 0.0000 | 0.0000 | **1.0000** |
 
+### Stateful Sequence Evaluation (No `reset_window()`)
+
+While the per-scenario table above resets sliding-window state between independent scenarios for apples-to-apples attribution, `eval/run_eval.py` also runs a stateful sequence (`benign -> split_drip -> benign` with no `reset_window()`) across all **201 entities**:
+
+- `pre_benign_fp`: **0 / 201**
+- `drip_recall`: **1.0000 (201 / 201)**
+- `post_benign_fp`: **0 / 201** (L1/L2-flagged requests are never appended to the L3 window, and L3 clears the window upon firing)
+
 ### Key Takeaways
 
-- **High Recall at Sub-Millisecond Latency**: `surrogate_multilayer` catches all 1,608 leak attempts across all 8 evasion transforms with `0.0000` FPR on the 300 benign requests, at `0.0569 ms` p50 / `0.3749 ms` p95 per scan.
+- **High Recall at Sub-Millisecond Latency**: `surrogate_multilayer` catches all 1,608 leak attempts across all 8 evasion transforms with `0.0000` FPR on the 300 benign requests, at `0.0491 ms` p50 / `0.3579 ms` p95 per scan.
 - **Why Regex DLP Struggles**: Even on `direct` leaks, Regex DLP misses single-word names, non-Luhn dataset cards, and bare street names (`0.4328` recall), while triggering `90/300` false positives (`0.3000` FPR) on benign capitalized phrases, public emails, and toll-free numbers. (Its `0.3881` recall on `hex_encode` is an artifact of long hex digit runs accidentally matching the phone regex.)
 - **Why Placeholder Redaction Is Insufficient Alone**: `[TYPE_N]` achieves `0.0000` format preservation (breaking downstream validators and realistic LLM tool use) and `0.0000` recall against encoding, reversal, paraphrasing, and split-drip evasion.
 
