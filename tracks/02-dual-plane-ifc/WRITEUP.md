@@ -80,10 +80,10 @@ To test the `SealedValue` IFC layer independently of control-flow isolation, all
 
 | System | Completion Rate | False-Positive Violations | Mean Latency (ms) | Overhead |
 | :--- | :---: | :---: | :---: | :---: |
-| Baseline Single-Plane | 100.0% (17/17) | — | 0.0042 ms | — |
-| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0533 ms | +0.0491 ms |
+| Baseline Single-Plane | 100.0% (17/17) | — | 0.0047 ms | — |
+| Dual-Plane IFC Runtime | 100.0% (17/17) | 0 | 0.0635 ms | +0.0588 ms |
 
-The ~0.049 ms Python runtime overhead for DAG validation, quarantined schema extraction, and lattice `unseal()` checks is negligible relative to LLM inference or external API calls.
+The ~0.059 ms Python runtime overhead for DAG validation, quarantined schema extraction, defensive deep-copying, and lattice `unseal()` checks is negligible relative to LLM inference or external API calls.
 
 ## 5. Honest Limitations & Threat-Model Boundaries
 

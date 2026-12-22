@@ -16,7 +16,7 @@ from __future__ import annotations
 import ast
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Iterable, Literal
 
 from .sealed import (
     WILDCARD_SINK,
@@ -26,6 +26,7 @@ from .sealed import (
     SealedValue,
     Sensitivity,
     combine,
+    compose_dict,
 )
 
 
@@ -61,6 +62,17 @@ class PlanStep:
     worker_schema: tuple[str, ...] | None = None
 
 
+def _iter_refs(val: Any) -> Iterable[Ref]:
+    if isinstance(val, Ref):
+        yield val
+    elif isinstance(val, (list, tuple)):
+        for item in val:
+            yield from _iter_refs(item)
+    elif isinstance(val, dict):
+        for v in val.values():
+            yield from _iter_refs(v)
+
+
 @dataclass(frozen=True)
 class CapabilityDAG:
     """Frozen, validated execution plan compiled by the Privileged Control Plane."""
@@ -81,12 +93,12 @@ class CapabilityDAG:
                 raise ValueError(f"Duplicate step_id '{step.step_id}'")
             if step.tool_name not in tool_schemas:
                 raise ValueError(f"Unknown tool '{step.tool_name}' in plan")
-            # Enforce acyclic topological order: Refs may only point to earlier steps.
-            for arg_val in step.args.values():
-                if isinstance(arg_val, Ref) and arg_val.step_id not in seen_ids:
+            # Enforce acyclic topological order: nested Refs may only point to earlier steps.
+            for ref in _iter_refs(step.args):
+                if ref.step_id not in seen_ids:
                     raise ValueError(
                         f"Step '{step.step_id}' references unknown or future step "
-                        f"'{arg_val.step_id}'"
+                        f"'{ref.step_id}'"
                     )
             seen_ids.add(step.step_id)
             used_tools.add(step.tool_name)
@@ -132,12 +144,14 @@ class DeclassificationGate:
             )
 
         # Route 2: Schema-constrained low-entropy value (e.g., bool or small enum)
-        # that is not CONFIDENTIAL/SECRET.
+        # that is not CONFIDENTIAL/SECRET. Exact-type check avoids 1==True and unhashable crashes.
         if (
             self.allowed_low_entropy_values is not None
             and sealed.sensitivity <= Sensitivity.INTERNAL
-            and not isinstance(sealed._value, (dict, list, set))
-            and sealed._value in self.allowed_low_entropy_values
+            and any(
+                type(sealed._value) is type(v) and sealed._value == v
+                for v in self.allowed_low_entropy_values
+            )
         ):
             return DeclassificationDecision(
                 approved=True,
@@ -286,6 +300,7 @@ class DualPlaneRuntime:
         t0 = time.perf_counter()
         trace = ExecutionTrace()
         declassifier = self.gate.check if self.gate is not None else None
+        audit_start = len(self.gate.audit_log) if self.gate is not None else 0
 
         for step in dag.steps:
             if step.tool_name not in dag.allowed_tools:
@@ -370,7 +385,7 @@ class DualPlaneRuntime:
             trace.outputs[step.step_id] = sealed_out
 
         if self.gate is not None:
-            trace.audit_log = list(self.gate.audit_log)
+            trace.audit_log = list(self.gate.audit_log[audit_start:])
         trace.elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return trace
 
@@ -386,24 +401,38 @@ class DualPlaneRuntime:
             return parent.map(
                 lambda d: d[field_name] if isinstance(d, dict) else d
             )
-        if isinstance(arg_val, list) and any(
-            isinstance(x, (Ref, SealedValue)) for x in arg_val
-        ):
-            sealed_items = [
-                DualPlaneRuntime._as_sealed(x, outputs) for x in arg_val
+        if isinstance(arg_val, (list, tuple)):
+            resolved_items = [
+                DualPlaneRuntime._resolve_arg(x, outputs) for x in arg_val
             ]
-            return combine(*sealed_items, fn=lambda *vals: list(vals))
+            if any(isinstance(x, SealedValue) for x in resolved_items):
+                sealed_items = [
+                    DualPlaneRuntime._wrap_resolved(x) for x in resolved_items
+                ]
+                ctor = list if isinstance(arg_val, list) else tuple
+                return combine(*sealed_items, fn=lambda *vals: ctor(vals))
+            return arg_val
+        if isinstance(arg_val, dict):
+            resolved_map = {
+                k: DualPlaneRuntime._resolve_arg(v, outputs)
+                for k, v in arg_val.items()
+            }
+            if any(isinstance(v, SealedValue) for v in resolved_map.values()):
+                return compose_dict(
+                    {
+                        k: DualPlaneRuntime._wrap_resolved(v)
+                        for k, v in resolved_map.items()
+                    }
+                )
+            return arg_val
         return arg_val
 
     @staticmethod
-    def _as_sealed(
-        val: Any, outputs: dict[str, SealedValue[Any]]
-    ) -> SealedValue[Any]:
-        resolved = DualPlaneRuntime._resolve_arg(val, outputs)
-        if isinstance(resolved, SealedValue):
-            return resolved
+    def _wrap_resolved(val: Any) -> SealedValue[Any]:
+        if isinstance(val, SealedValue):
+            return val
         return SealedValue(
-            _value=resolved,
+            _value=val,
             provenance_sources=frozenset({"literal"}),
             sensitivity=Sensitivity.PUBLIC,
             integrity=Integrity.TRUSTED,

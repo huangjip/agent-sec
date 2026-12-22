@@ -9,6 +9,7 @@ Enforces a product lattice over:
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any, Callable, Generic, Iterable, TypeVar
@@ -103,6 +104,10 @@ class SealedValue(Generic[T]):
     integrity: Integrity = Integrity.UNTRUSTED
     allowed_sinks: frozenset[str] = frozenset()
 
+    def __post_init__(self) -> None:
+        # Isolate internal state from caller-held mutable references.
+        object.__setattr__(self, "_value", copy.deepcopy(self._value))
+
     def __repr__(self) -> str:
         # Redact _value so logs and tracebacks never leak sealed data.
         return (
@@ -149,12 +154,12 @@ class SealedValue(Generic[T]):
             max_sensitivity=max_sensitivity,
         )
         if ok:
-            return self._value
+            return copy.deepcopy(self._value)
 
         if declassifier is not None:
             decision = declassifier(self, sink)
             if decision.approved:
-                return self._value
+                return copy.deepcopy(self._value)
             reason = f"{reason}; declassification denied ({decision.reason})"
 
         raise PolicyViolation(
@@ -168,7 +173,7 @@ class SealedValue(Generic[T]):
     def map(self, fn: Callable[[T], R]) -> "SealedValue[R]":
         """Apply a pure transformation while preserving the IFC policy."""
         return SealedValue(
-            _value=fn(self._value),
+            _value=fn(copy.deepcopy(self._value)),
             provenance_sources=self.provenance_sources,
             sensitivity=self.sensitivity,
             integrity=self.integrity,
@@ -179,7 +184,7 @@ class SealedValue(Generic[T]):
 def combine(*items: SealedValue[Any], fn: Callable[..., R]) -> SealedValue[R]:
     """Combine multiple SealedValues under `fn`, applying lattice join to their policies."""
     provenance, sensitivity, integrity, allowed_sinks = join_policies(items)
-    result = fn(*(item._value for item in items))
+    result = fn(*(copy.deepcopy(item._value) for item in items))
     return SealedValue(
         _value=result,
         provenance_sources=provenance,

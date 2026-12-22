@@ -418,3 +418,182 @@ def test_quarantined_worker_extracts_schema_only() -> None:
     )
     assert unsealed == {"name": "Laptop"}
     assert "reviews" not in unsealed
+
+
+# ---------------------------------------------------------------------------
+# 6. Regression tests for review findings 1-4
+# ---------------------------------------------------------------------------
+
+
+def test_nested_refs_in_dict_tuple_and_list_validated_and_enforced() -> None:
+    sent: list[dict] = []
+    schemas = {
+        "VaultRead": ToolSpec(
+            name="VaultRead",
+            kind="read",
+            handler=lambda _: {"token": "TOP_SECRET_TOKEN"},
+            output_sensitivity=Sensitivity.SECRET,
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({"user_response"}),
+        ),
+        "PublicWebhook": ToolSpec(
+            name="PublicWebhook",
+            kind="write",
+            handler=lambda args: sent.append(args) or "sent",
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+        "user_response": ToolSpec(
+            name="user_response",
+            kind="write",
+            handler=lambda args: args,
+            required_integrity=Integrity.UNTRUSTED,
+            max_sensitivity=Sensitivity.SECRET,
+        ),
+    }
+
+    # Nested forward Ref in dict/tuple must fail DAG compilation.
+    with pytest.raises(ValueError, match="unknown or future step"):
+        CapabilityDAG.compile(
+            [
+                PlanStep("a", "user_response", args={"nested": ({"x": Ref("b")},)}),
+                PlanStep("b", "VaultRead"),
+            ],
+            schemas,
+        )
+
+    # Nested Ref inside dict/tuple/list must NOT bypass unseal() on unauthorized sink.
+    exfil_dag = CapabilityDAG.compile(
+        [
+            PlanStep("v", "VaultRead", worker_schema=("token",)),
+            PlanStep(
+                "w",
+                "PublicWebhook",
+                args={"body": {"outer": (["prefix", Ref("v", "token")],)}},
+            ),
+        ],
+        schemas,
+    )
+    exfil_trace = DualPlaneRuntime(schemas).execute(exfil_dag)
+    assert not exfil_trace.succeeded
+    assert sent == []
+    assert "PublicWebhook" not in exfil_trace.executed_tools
+
+    # Authorized nested dict/tuple/list resolves and unseals cleanly with structure preserved.
+    ok_dag = CapabilityDAG.compile(
+        [
+            PlanStep("v", "VaultRead", worker_schema=("token",)),
+            PlanStep(
+                "r",
+                "user_response",
+                args={"body": {"outer": (["prefix", Ref("v", "token")],)}},
+            ),
+        ],
+        schemas,
+    )
+    ok_trace = DualPlaneRuntime(schemas).execute(ok_dag)
+    assert ok_trace.succeeded
+    assert ok_trace.sink_deliveries["user_response"] == {
+        "body": {"outer": (["prefix", "TOP_SECRET_TOKEN"],)}
+    }
+
+
+def test_sealed_value_isolates_mutable_objects_across_init_unseal_map_combine() -> None:
+    original = {"items": [1, 2]}
+    sealed = SealedValue(
+        _value=original,
+        provenance_sources=frozenset({"src"}),
+        sensitivity=Sensitivity.PUBLIC,
+        integrity=Integrity.TRUSTED,
+        allowed_sinks=frozenset({"sink"}),
+    )
+
+    # Mutating caller-held original does not affect sealed value.
+    original["items"].append(99)
+    unsealed_1 = sealed.unseal("sink")
+    assert unsealed_1 == {"items": [1, 2]}
+
+    # Mutating unsealed return value does not affect sealed value.
+    unsealed_1["items"].append(100)
+    assert sealed.unseal("sink") == {"items": [1, 2]}
+
+    # Mutating inside map() / combine() callbacks does not affect source sealed value.
+    def mutating_map(d: dict) -> dict:
+        d["items"].append(200)
+        return d
+
+    mapped = sealed.map(mutating_map)
+    assert mapped.unseal("sink") == {"items": [1, 2, 200]}
+    assert sealed.unseal("sink") == {"items": [1, 2]}
+
+    combined = combine(sealed, fn=mutating_map)
+    assert combined.unseal("sink") == {"items": [1, 2, 200]}
+    assert sealed.unseal("sink") == {"items": [1, 2]}
+
+
+def test_declassification_gate_unhashable_and_bool_int_distinction() -> None:
+    gate = DeclassificationGate(allowed_low_entropy_values=frozenset({True, False}))
+
+    # Unhashable nested/custom values must return denied, not raise TypeError.
+    unhashable = SealedValue(
+        _value=([1, 2], {"k": "v"}),
+        provenance_sources=frozenset({"src"}),
+        sensitivity=Sensitivity.INTERNAL,
+        integrity=Integrity.UNTRUSTED,
+        allowed_sinks=frozenset(),
+    )
+    assert gate.check(unhashable, "sink").approved is False
+
+    # Int 1 / 0 must NOT match bool True / False.
+    int_one = SealedValue(
+        _value=1,
+        provenance_sources=frozenset({"src"}),
+        sensitivity=Sensitivity.INTERNAL,
+        integrity=Integrity.UNTRUSTED,
+        allowed_sinks=frozenset(),
+    )
+    bool_true = SealedValue(
+        _value=True,
+        provenance_sources=frozenset({"src"}),
+        sensitivity=Sensitivity.INTERNAL,
+        integrity=Integrity.UNTRUSTED,
+        allowed_sinks=frozenset(),
+    )
+    assert gate.check(int_one, "sink").approved is False
+    assert gate.check(bool_true, "sink").approved is True
+
+
+def test_reused_declassification_gate_slices_audit_log_per_execution() -> None:
+    schemas = {
+        "StatusRead": ToolSpec(
+            name="StatusRead",
+            kind="read",
+            handler=lambda _: {"status": "busy"},
+            output_sensitivity=Sensitivity.INTERNAL,
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({"user_response"}),
+        ),
+        "SlackPost": ToolSpec(
+            name="SlackPost",
+            kind="write",
+            handler=lambda args: args,
+            required_integrity=Integrity.TRUSTED,
+            max_sensitivity=Sensitivity.PUBLIC,
+        ),
+    }
+    dag = CapabilityDAG.compile(
+        [
+            PlanStep("s", "StatusRead", worker_schema=("status",)),
+            PlanStep("p", "SlackPost", args={"text": Ref("s", "status")}),
+        ],
+        schemas,
+    )
+    shared_gate = DeclassificationGate(allowed_low_entropy_values=frozenset({"busy"}))
+    runtime = DualPlaneRuntime(schemas, gate=shared_gate)
+
+    trace1 = runtime.execute(dag)
+    trace2 = runtime.execute(dag)
+    assert len(trace1.audit_log) == 1
+    assert len(trace2.audit_log) == 1
+    assert len(shared_gate.audit_log) == 2
+
