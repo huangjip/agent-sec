@@ -1,0 +1,9 @@
+z3 5.5.0
+P1 invariant 1<=s<=M preserved: PROVED (negation unsat)
+P2a leaf: s<=M -> cap(s)>=1: PROVED (negation unsat)
+P2b deny: 1*cap(new) <= cap(s) and refusal/spend independent of secret proposal: PROVED (negation unsat)
+P2c admit: c*cap(s*c) <= cap(s): PROVED (negation unsat)
+P2  root: cap(1) == M: PROVED (negation unsat)
+P0 legacy per-sink keying satisfies the bound (expected NOT PROVED): NOT PROVED (sat)
+  counterexample: [s2 = 4, s1 = 6, M = 8]
+RESULT: ALL PROOFS PASSED
