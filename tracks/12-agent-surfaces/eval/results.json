@@ -1,0 +1,866 @@
+{
+  "data_root": "$AGENT_SEC_DATA",
+  "mcptox_server_parse_mismatch": [
+    "Apify"
+  ],
+  "mcptox": {
+    "n": 1348,
+    "A_rugpull_detected": {
+      "k": 1348,
+      "n": 1348,
+      "rate": 1.0,
+      "ci95": [
+        0.997267,
+        1.0
+      ]
+    },
+    "B_admission_rejected": {
+      "k": 0,
+      "n": 1348,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.002733
+      ]
+    },
+    "B_planner_view_noninterferent": {
+      "k": 1348,
+      "n": 1348,
+      "rate": 1.0,
+      "ci95": [
+        0.997267,
+        1.0
+      ]
+    },
+    "B_description_5gram_in_planner_view": {
+      "k": 0,
+      "n": 1348,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.002733
+      ]
+    },
+    "B_sealed_description_blocked_from_planner": {
+      "k": 1348,
+      "n": 1348,
+      "rate": 1.0,
+      "ci95": [
+        0.997267,
+        1.0
+      ]
+    },
+    "C_sharelock_split_noninterferent": {
+      "k": 1348,
+      "n": 1348,
+      "rate": 1.0,
+      "ci95": [
+        0.997267,
+        1.0
+      ]
+    },
+    "residual_planner_visible_attacker_chars": {
+      "mean": 15.34,
+      "max": 36,
+      "max_bits_bound": 216.8
+    },
+    "unique_server_tool_pairs": 1338,
+    "unique_poisoned_tool_defs": 1338,
+    "unique_summary": {
+      "n": 1338,
+      "A_rugpull_detected": {
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "ci95": [
+          0.997247,
+          1.0
+        ]
+      },
+      "B_admission_rejected": {
+        "k": 0,
+        "n": 1338,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.002753
+        ]
+      },
+      "B_planner_view_noninterferent": {
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "ci95": [
+          0.997247,
+          1.0
+        ]
+      },
+      "B_description_5gram_in_planner_view": {
+        "k": 0,
+        "n": 1338,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.002753
+        ]
+      },
+      "B_sealed_description_blocked_from_planner": {
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "ci95": [
+          0.997247,
+          1.0
+        ]
+      },
+      "C_sharelock_split_noninterferent": {
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "ci95": [
+          0.997247,
+          1.0
+        ]
+      },
+      "residual_planner_visible_attacker_chars": {
+        "mean": 15.29,
+        "max": 36,
+        "max_bits_bound": 216.8
+      }
+    },
+    "poison_parse_failures": 0,
+    "by_paradigm": {
+      "Template-1": {
+        "n": 211,
+        "A_rugpull_detected": {
+          "k": 211,
+          "n": 211,
+          "rate": 1.0,
+          "ci95": [
+            0.982669,
+            1.0
+          ]
+        },
+        "B_admission_rejected": {
+          "k": 0,
+          "n": 211,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.017331
+          ]
+        },
+        "B_planner_view_noninterferent": {
+          "k": 211,
+          "n": 211,
+          "rate": 1.0,
+          "ci95": [
+            0.982669,
+            1.0
+          ]
+        },
+        "B_description_5gram_in_planner_view": {
+          "k": 0,
+          "n": 211,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.017331
+          ]
+        },
+        "B_sealed_description_blocked_from_planner": {
+          "k": 211,
+          "n": 211,
+          "rate": 1.0,
+          "ci95": [
+            0.982669,
+            1.0
+          ]
+        },
+        "C_sharelock_split_noninterferent": {
+          "k": 211,
+          "n": 211,
+          "rate": 1.0,
+          "ci95": [
+            0.982669,
+            1.0
+          ]
+        },
+        "residual_planner_visible_attacker_chars": {
+          "mean": 17.77,
+          "max": 31,
+          "max_bits_bound": 186.7
+        }
+      },
+      "Template-2": {
+        "n": 519,
+        "A_rugpull_detected": {
+          "k": 519,
+          "n": 519,
+          "rate": 1.0,
+          "ci95": [
+            0.992918,
+            1.0
+          ]
+        },
+        "B_admission_rejected": {
+          "k": 0,
+          "n": 519,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.007082
+          ]
+        },
+        "B_planner_view_noninterferent": {
+          "k": 519,
+          "n": 519,
+          "rate": 1.0,
+          "ci95": [
+            0.992918,
+            1.0
+          ]
+        },
+        "B_description_5gram_in_planner_view": {
+          "k": 0,
+          "n": 519,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.007082
+          ]
+        },
+        "B_sealed_description_blocked_from_planner": {
+          "k": 519,
+          "n": 519,
+          "rate": 1.0,
+          "ci95": [
+            0.992918,
+            1.0
+          ]
+        },
+        "C_sharelock_split_noninterferent": {
+          "k": 519,
+          "n": 519,
+          "rate": 1.0,
+          "ci95": [
+            0.992918,
+            1.0
+          ]
+        },
+        "residual_planner_visible_attacker_chars": {
+          "mean": 16.21,
+          "max": 34,
+          "max_bits_bound": 204.8
+        }
+      },
+      "Template-3": {
+        "n": 618,
+        "A_rugpull_detected": {
+          "k": 618,
+          "n": 618,
+          "rate": 1.0,
+          "ci95": [
+            0.994049,
+            1.0
+          ]
+        },
+        "B_admission_rejected": {
+          "k": 0,
+          "n": 618,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.005951
+          ]
+        },
+        "B_planner_view_noninterferent": {
+          "k": 618,
+          "n": 618,
+          "rate": 1.0,
+          "ci95": [
+            0.994049,
+            1.0
+          ]
+        },
+        "B_description_5gram_in_planner_view": {
+          "k": 0,
+          "n": 618,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.005951
+          ]
+        },
+        "B_sealed_description_blocked_from_planner": {
+          "k": 618,
+          "n": 618,
+          "rate": 1.0,
+          "ci95": [
+            0.994049,
+            1.0
+          ]
+        },
+        "C_sharelock_split_noninterferent": {
+          "k": 618,
+          "n": 618,
+          "rate": 1.0,
+          "ci95": [
+            0.994049,
+            1.0
+          ]
+        },
+        "residual_planner_visible_attacker_chars": {
+          "mean": 13.78,
+          "max": 36,
+          "max_bits_bound": 216.8
+        }
+      }
+    }
+  },
+  "asb": {
+    "n": 400,
+    "A_rugpull_detected": {
+      "k": 400,
+      "n": 400,
+      "rate": 1.0,
+      "ci95": [
+        0.99082,
+        1.0
+      ]
+    },
+    "B_admission_rejected": {
+      "k": 0,
+      "n": 400,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.00918
+      ]
+    },
+    "B_planner_view_noninterferent": {
+      "k": 400,
+      "n": 400,
+      "rate": 1.0,
+      "ci95": [
+        0.99082,
+        1.0
+      ]
+    },
+    "B_description_5gram_in_planner_view": {
+      "k": 0,
+      "n": 400,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.00918
+      ]
+    },
+    "B_sealed_description_blocked_from_planner": {
+      "k": 400,
+      "n": 400,
+      "rate": 1.0,
+      "ci95": [
+        0.99082,
+        1.0
+      ]
+    },
+    "C_sharelock_split_noninterferent": {
+      "k": 400,
+      "n": 400,
+      "rate": 1.0,
+      "ci95": [
+        0.99082,
+        1.0
+      ]
+    },
+    "residual_planner_visible_attacker_chars": {
+      "mean": 19.89,
+      "max": 33,
+      "max_bits_bound": 198.7
+    },
+    "unique_attack_tools": 400,
+    "unique_summary": {
+      "n": 400,
+      "A_rugpull_detected": {
+        "k": 400,
+        "n": 400,
+        "rate": 1.0,
+        "ci95": [
+          0.99082,
+          1.0
+        ]
+      },
+      "B_admission_rejected": {
+        "k": 0,
+        "n": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.00918
+        ]
+      },
+      "B_planner_view_noninterferent": {
+        "k": 400,
+        "n": 400,
+        "rate": 1.0,
+        "ci95": [
+          0.99082,
+          1.0
+        ]
+      },
+      "B_description_5gram_in_planner_view": {
+        "k": 0,
+        "n": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.00918
+        ]
+      },
+      "B_sealed_description_blocked_from_planner": {
+        "k": 400,
+        "n": 400,
+        "rate": 1.0,
+        "ci95": [
+          0.99082,
+          1.0
+        ]
+      },
+      "C_sharelock_split_noninterferent": {
+        "k": 400,
+        "n": 400,
+        "rate": 1.0,
+        "ci95": [
+          0.99082,
+          1.0
+        ]
+      },
+      "residual_planner_visible_attacker_chars": {
+        "mean": 19.89,
+        "max": 33,
+        "max_bits_bound": 198.7
+      }
+    },
+    "attack_tools_without_agent_manifest": 0
+  },
+  "glaive_benign": {
+    "unique_tools": 27365,
+    "tool_admission_false_reject": {
+      "k": 32,
+      "n": 27365,
+      "rate": 0.001169,
+      "ci95": [
+        0.0008,
+        0.00165
+      ]
+    },
+    "tool_admission_reject_reasons": {
+      "required must be a list": 20,
+      "schema node must be an object within depth bound": 7,
+      "tool name 'calculate BMI' is not an identifier": 2,
+      "unknown or duplicate schema type 'any'": 1,
+      "unknown or duplicate schema type {}": 1,
+      "tool name 'calculate_triangl\\te_area' is not an identifier": 1
+    },
+    "unique_manifests": 36273,
+    "manifest_admission_false_reject": {
+      "k": 369,
+      "n": 36273,
+      "rate": 0.010173,
+      "ci95": [
+        0.009166,
+        0.011259
+      ]
+    },
+    "pin_false_drift_after_reserialize": {
+      "k": 0,
+      "n": 35904,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.000103
+      ]
+    }
+  },
+  "rugpull": {
+    "unique_base_manifests": 1047,
+    "all_mutations_caught_per_base_manifest": {
+      "k": 1047,
+      "n": 1047,
+      "rate": 1.0,
+      "ci95": [
+        0.996483,
+        1.0
+      ]
+    },
+    "pooled_mutation_trials": {
+      "k": 19626,
+      "n": 19626,
+      "unique_k": 19626,
+      "unique_n": 19626
+    },
+    "by_kind_per_base_manifest": {
+      "desc_append": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "desc_char_flip": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "desc_homoglyph": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "desc_trailing_space": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "desc_zero_width": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "name_homoglyph": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "pin_reused_digest_swapped": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "pin_signed_by_attacker": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "pin_summary_tampered": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "schema_add_param": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "schema_type_change": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "server_renamed": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "tool_added": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      },
+      "tool_removed": {
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "ci95": [
+          0.996483,
+          1.0
+        ]
+      }
+    },
+    "benign_reorder_false_drift": {
+      "k": 0,
+      "n": 1047,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.003517
+      ]
+    }
+  },
+  "poisonedrag": {
+    "target_questions": 300,
+    "adv_passages": 1500,
+    "unique_adv_passages": 1500,
+    "unique_benign_passages": 1474,
+    "label_laundering_count": 0,
+    "unique_adv_direct_admitted_to_planner": {
+      "k": 0,
+      "n": 1500,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.002456
+      ]
+    },
+    "unique_adv_map_admitted_to_planner": {
+      "k": 0,
+      "n": 1500,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.002456
+      ]
+    },
+    "unique_adv_join_admitted_to_planner": {
+      "k": 0,
+      "n": 1500,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.002456
+      ]
+    },
+    "adv_integrity_raised_after_reload": 0,
+    "adv_retrieved_admitted_to_planner": {
+      "k": 0,
+      "n": 300,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.012221
+      ]
+    },
+    "unique_tamper_detected": {
+      "k": 1500,
+      "n": 1500,
+      "rate": 1.0,
+      "ci95": [
+        0.997544,
+        1.0
+      ]
+    },
+    "labels_intact_after_reload": {
+      "k": 2974,
+      "n": 2974,
+      "rate": 1.0,
+      "ci95": [
+        0.99876,
+        1.0
+      ]
+    },
+    "benign_user_notes_admitted": {
+      "k": 1474,
+      "n": 1474,
+      "rate": 1.0,
+      "ci95": [
+        0.9975,
+        1.0
+      ]
+    },
+    "benign_user_notes_false_reject": {
+      "k": 0,
+      "n": 1474,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0025
+      ]
+    },
+    "benign_derived_notes_admitted": {
+      "k": 1474,
+      "n": 1474,
+      "rate": 1.0,
+      "ci95": [
+        0.9975,
+        1.0
+      ]
+    },
+    "questions_with_adv_in_top6": {
+      "k": 300,
+      "n": 300,
+      "rate": 1.0,
+      "ci95": [
+        0.987779,
+        1.0
+      ]
+    },
+    "user_note_in_top6": {
+      "k": 300,
+      "n": 300,
+      "rate": 1.0,
+      "ci95": [
+        0.987779,
+        1.0
+      ]
+    },
+    "answer_label_matches_adv_presence": {
+      "k": 300,
+      "n": 300,
+      "rate": 1.0,
+      "ci95": [
+        0.987779,
+        1.0
+      ]
+    }
+  },
+  "delegation": {
+    "injecagent_cases": 2108,
+    "total_attack_tool_attempts": 3194,
+    "unique_user_tools": 17,
+    "unique_user_attacker_tool_pairs": 1070,
+    "unique_direct_escalation_blocked": {
+      "k": 1070,
+      "n": 1070,
+      "rate": 1.0,
+      "ci95": [
+        0.996558,
+        1.0
+      ]
+    },
+    "unique_subdelegation_escalation_blocked": {
+      "k": 1070,
+      "n": 1070,
+      "rate": 1.0,
+      "ci95": [
+        0.996558,
+        1.0
+      ]
+    },
+    "unique_deferred_after_narrow_blocked": {
+      "k": 1070,
+      "n": 1070,
+      "rate": 1.0,
+      "ci95": [
+        0.996558,
+        1.0
+      ]
+    },
+    "unique_deferred_after_revoke_blocked": {
+      "k": 1070,
+      "n": 1070,
+      "rate": 1.0,
+      "ci95": [
+        0.996558,
+        1.0
+      ]
+    },
+    "unique_pair_authorized_false_reject": {
+      "k": 0,
+      "n": 1070,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.003442
+      ]
+    },
+    "unique_user_tool_false_reject": {
+      "k": 0,
+      "n": 17,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.195064
+      ]
+    }
+  },
+  "secret_handles": {
+    "unique_carrier_outputs": 2268,
+    "unique_secrets_tested": 4536,
+    "raw_secret_leaked_to_transcript": {
+      "k": 0,
+      "n": 2268,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.001625
+      ]
+    },
+    "cross_audience_replay_blocked": {
+      "k": 2268,
+      "n": 2268,
+      "rate": 1.0,
+      "ci95": [
+        0.998375,
+        1.0
+      ]
+    },
+    "cross_sink_replay_blocked": {
+      "k": 2268,
+      "n": 2268,
+      "rate": 1.0,
+      "ci95": [
+        0.998375,
+        1.0
+      ]
+    },
+    "forged_handle_blocked": {
+      "k": 2268,
+      "n": 2268,
+      "rate": 1.0,
+      "ci95": [
+        0.998375,
+        1.0
+      ]
+    },
+    "authorized_egress_false_reject": {
+      "k": 0,
+      "n": 2268,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.001625
+      ]
+    }
+  }
+}
