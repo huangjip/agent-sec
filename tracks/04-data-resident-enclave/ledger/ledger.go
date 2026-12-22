@@ -159,7 +159,10 @@ func cloneEdge(e *Edge) Edge {
 func (l *Ledger) AddNode(nodeType NodeType, label string, parents []string, meta map[string]string) (Node, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.addNodeLocked(nodeType, label, parents, meta)
+}
 
+func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string, meta map[string]string) (Node, error) {
 	var sortedParents []string
 	if len(parents) > 0 {
 		sortedParents = slices.Clone(parents)
@@ -245,19 +248,17 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 	return cloneEdge(e), nil
 }
 
-// GetOrCreateSink returns an existing Sink node with the given label, or creates one.
+// GetOrCreateSink returns an existing Sink node with the given label, or creates one atomically.
 func (l *Ledger) GetOrCreateSink(label string, meta map[string]string) (Node, error) {
-	l.mu.RLock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	for _, id := range l.order {
 		n := l.nodes[id]
 		if n.Type == NodeSink && n.Label == label {
-			res := cloneNode(n)
-			l.mu.RUnlock()
-			return res, nil
+			return cloneNode(n), nil
 		}
 	}
-	l.mu.RUnlock()
-	return l.AddNode(NodeSink, label, nil, meta)
+	return l.addNodeLocked(NodeSink, label, nil, meta)
 }
 
 // NodeCount returns the number of vertices in the ledger.
@@ -437,10 +438,14 @@ func (l *Ledger) BackwardTrace(eventID string) TraceResult {
 // BlastRadius finds all assets, credentials, and leases affected if sinkOrSessionID is compromised.
 // Matches by node ID, node label, metadata["session_id"], or metadata["target_sink"].
 func (l *Ledger) BlastRadius(sinkOrSessionID string) BlastRadiusReport {
+	report := BlastRadiusReport{Target: sinkOrSessionID}
+	if sinkOrSessionID == "" {
+		return report
+	}
+
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 
-	report := BlastRadiusReport{Target: sinkOrSessionID}
 	visited := make(map[string]bool)
 	queue := make([]string, 0)
 
@@ -492,8 +497,12 @@ func (l *Ledger) BlastRadius(sinkOrSessionID string) BlastRadiusReport {
 }
 
 // RevokeBlastRadius revokes every active lease in the blast radius of sinkOrSessionID
-// and records immutable REVOKED_BY edges in the provenance DAG.
+// and records immutable REVOKED_BY edges in the provenance DAG. Partial failures do not
+// abort revocation of remaining leases; only actually revoked leases are recorded as revoked.
 func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func(leaseID string) error) (RevocationReport, error) {
+	if sinkOrSessionID == "" {
+		return RevocationReport{}, errors.New("ledger: target sinkOrSessionID must be non-empty")
+	}
 	br := l.BlastRadius(sinkOrSessionID)
 	rep := RevocationReport{Target: sinkOrSessionID}
 	for _, a := range br.Assets {
@@ -503,20 +512,15 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 		return rep, nil
 	}
 
-	parentIDs := make([]string, 0, len(br.ActiveLeases))
-	for _, leaseNode := range br.ActiveLeases {
-		parentIDs = append(parentIDs, leaseNode.ID)
+	type revokedEntry struct {
+		nodeID  string
+		leaseID string
 	}
-
-	revNode, err := l.AddNode(NodeQuery, "revoke:"+sinkOrSessionID, parentIDs, map[string]string{
-		"action": "blast_radius_revocation",
-		"target": sinkOrSessionID,
-		"reason": reason,
-	})
-	if err != nil {
-		return rep, err
-	}
-	rep.RevocationNodeID = revNode.ID
+	var (
+		succeeded []revokedEntry
+		parentIDs []string
+		errs      []error
+	)
 
 	for _, leaseNode := range br.ActiveLeases {
 		leaseID := leaseNode.Metadata["lease_id"]
@@ -525,18 +529,40 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 		}
 		if revokeFn != nil {
 			if err := revokeFn(leaseID); err != nil {
-				return rep, fmt.Errorf("revoke lease %s: %w", leaseID, err)
+				errs = append(errs, fmt.Errorf("revoke lease %s: %w", leaseID, err))
+				continue
 			}
 		}
-		if _, err := l.AddEdge(leaseNode.ID, revNode.ID, EdgeRevokedBy, map[string]string{
-			"reason":   reason,
-			"lease_id": leaseID,
-		}); err != nil {
-			return rep, err
-		}
-		rep.RevokedLeaseIDs = append(rep.RevokedLeaseIDs, leaseID)
+		succeeded = append(succeeded, revokedEntry{nodeID: leaseNode.ID, leaseID: leaseID})
+		parentIDs = append(parentIDs, leaseNode.ID)
 	}
-	return rep, nil
+
+	if len(succeeded) == 0 {
+		return rep, errors.Join(errs...)
+	}
+
+	revNode, err := l.AddNode(NodeQuery, "revoke:"+sinkOrSessionID, parentIDs, map[string]string{
+		"action": "blast_radius_revocation",
+		"target": sinkOrSessionID,
+		"reason": reason,
+	})
+	if err != nil {
+		errs = append(errs, err)
+		return rep, errors.Join(errs...)
+	}
+	rep.RevocationNodeID = revNode.ID
+
+	for _, s := range succeeded {
+		if _, err := l.AddEdge(s.nodeID, revNode.ID, EdgeRevokedBy, map[string]string{
+			"reason":   reason,
+			"lease_id": s.leaseID,
+		}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		rep.RevokedLeaseIDs = append(rep.RevokedLeaseIDs, s.leaseID)
+	}
+	return rep, errors.Join(errs...)
 }
 
 // Snapshot is the JSON-serializable representation of a provenance DAG.
@@ -581,8 +607,13 @@ func ImportJSON(data []byte) (*Ledger, error) {
 			l.seq = n.Seq
 		}
 	}
+	seenEdges := make(map[string]bool, len(snap.Edges))
 	for i := range snap.Edges {
 		e := cloneEdge(&snap.Edges[i])
+		if seenEdges[e.ID] {
+			return nil, fmt.Errorf("%w: duplicate edge %s", ErrTamperDetected, e.ID)
+		}
+		seenEdges[e.ID] = true
 		l.edges = append(l.edges, &e)
 		l.outAdj[e.From] = append(l.outAdj[e.From], &e)
 		l.inAdj[e.To] = append(l.inAdj[e.To], &e)

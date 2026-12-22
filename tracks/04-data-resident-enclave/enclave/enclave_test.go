@@ -92,6 +92,8 @@ func TestASTInjectionAndExfiltrationBlocked(t *testing.T) {
 		`passport_number > "P0000000"`,         // string ordering binary search
 		`bucket(income, 1)`,                    // degenerate bucket width
 		`bucket(income, -50)`,                  // negative bucket width
+		`bucket(income, 100.5)`,                // fractional bucket step
+		`bucket(income, 1e18)`,                 // oversized bucket step
 		`count(transactions where amount)`,     // non-predicate where clause
 		`count(transactions)`,                  // missing where clause
 		`1 == 1`,                               // literal-only predicate

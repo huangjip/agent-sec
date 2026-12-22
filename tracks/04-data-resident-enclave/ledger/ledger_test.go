@@ -1,7 +1,9 @@
 package ledger
 
 import (
+	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 )
 
@@ -190,5 +192,110 @@ func TestSnapshotRoundtripAndTamper(t *testing.T) {
 	if restored.NodeCount() != 2 || restored.EdgeCount() != 1 {
 		t.Fatalf("unexpected restored counts: %d nodes, %d edges", restored.NodeCount(), restored.EdgeCount())
 	}
+
+	// Tampered node label rejected.
+	var snap Snapshot
+	_ = json.Unmarshal(raw, &snap)
+	snap.Nodes[0].Label = "forged"
+	tampered, _ := json.Marshal(snap)
+	if _, err := ImportJSON(tampered); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("expected ErrTamperDetected on tampered snapshot, got %v", err)
+	}
+
+	// Duplicate edge ID rejected.
+	var dupSnap Snapshot
+	_ = json.Unmarshal(raw, &dupSnap)
+	dupSnap.Edges = append(dupSnap.Edges, dupSnap.Edges[0])
+	dupBytes, _ := json.Marshal(dupSnap)
+	if _, err := ImportJSON(dupBytes); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("expected ErrTamperDetected on duplicate edge, got %v", err)
+	}
 }
+
+func TestEmptyBlastRadiusTarget(t *testing.T) {
+	l := New()
+	a, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+	l1, _ := l.AddNode(NodeLease, "lease_1", []string{a.ID}, map[string]string{
+		"lease_id":    "lease_1",
+		"target_sink": "airline.com",
+	})
+	_, _ = l.AddEdge(a.ID, l1.ID, EdgeComputedBy, nil)
+
+	br := l.BlastRadius("")
+	if len(br.MatchedNodes) != 0 || len(br.ActiveLeases) != 0 || len(br.Assets) != 0 {
+		t.Fatalf("expected empty BlastRadius for empty target, got %+v", br)
+	}
+	if _, err := l.RevokeBlastRadius("", "oops", nil); err == nil {
+		t.Fatalf("expected error from RevokeBlastRadius with empty target")
+	}
+}
+
+func TestConcurrentGetOrCreateSink(t *testing.T) {
+	l := New()
+	const workers = 32
+	ids := make([]string, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			n, err := l.GetOrCreateSink("shared-sink.example.com", nil)
+			if err != nil {
+				t.Errorf("GetOrCreateSink: %v", err)
+				return
+			}
+			ids[idx] = n.ID
+		}(i)
+	}
+	wg.Wait()
+
+	if l.NodeCount() != 1 {
+		t.Fatalf("expected exactly 1 sink node under concurrency, got %d", l.NodeCount())
+	}
+	for i := 1; i < workers; i++ {
+		if ids[i] != ids[0] {
+			t.Fatalf("mismatched sink IDs: %s vs %s", ids[i], ids[0])
+		}
+	}
+}
+
+func TestPartialBlastRadiusRevocation(t *testing.T) {
+	l := New()
+	a, _ := l.AddNode(NodeDataAsset, "income", nil, nil)
+	l1, _ := l.AddNode(NodeLease, "lease_fail", []string{a.ID}, map[string]string{
+		"lease_id":    "lease_fail",
+		"target_sink": "mcp://flaky",
+	})
+	l2, _ := l.AddNode(NodeLease, "lease_ok", []string{a.ID}, map[string]string{
+		"lease_id":    "lease_ok",
+		"target_sink": "mcp://flaky",
+	})
+	_, _ = l.AddEdge(a.ID, l1.ID, EdgeComputedBy, nil)
+	_, _ = l.AddEdge(a.ID, l2.ID, EdgeComputedBy, nil)
+
+	sentinel := errors.New("backend timeout")
+	rep, err := l.RevokeBlastRadius("mcp://flaky", "compromised", func(leaseID string) error {
+		if leaseID == "lease_fail" {
+			return sentinel
+		}
+		return nil
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("expected joined error wrapping sentinel, got %v", err)
+	}
+	if len(rep.RevokedLeaseIDs) != 1 || rep.RevokedLeaseIDs[0] != "lease_ok" {
+		t.Fatalf("expected only lease_ok revoked, got %+v", rep.RevokedLeaseIDs)
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		t.Fatalf("VerifyIntegrity after partial revocation: %v", err)
+	}
+	br := l.BlastRadius("mcp://flaky")
+	if len(br.ActiveLeases) != 1 || br.ActiveLeases[0].Metadata["lease_id"] != "lease_fail" {
+		t.Fatalf("expected lease_fail to remain active, got %+v", br.ActiveLeases)
+	}
+	if len(br.RevokedLeases) != 1 || br.RevokedLeases[0].Metadata["lease_id"] != "lease_ok" {
+		t.Fatalf("expected lease_ok to be revoked, got %+v", br.RevokedLeases)
+	}
+}
+
 

@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -307,9 +308,10 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 	if err != nil {
 		return QueryResult{}, fmt.Errorf("%w: bucket step must be a numeric literal", ErrInvalidQuery)
 	}
+	const maxBucketBound = 1e15
 	step, ok := toFloat64(stepVal)
-	if !ok || step < e.cfg.MinBucketStep {
-		return QueryResult{}, fmt.Errorf("%w: bucket step must be >= %.1f", ErrInvalidQuery, e.cfg.MinBucketStep)
+	if !ok || math.IsNaN(step) || math.IsInf(step, 0) || math.Trunc(step) != step || step < e.cfg.MinBucketStep || step > maxBucketBound {
+		return QueryResult{}, fmt.Errorf("%w: bucket step must be an integer in [%.0f, %.0f]", ErrInvalidQuery, e.cfg.MinBucketStep, maxBucketBound)
 	}
 
 	costs := map[string]float64{fieldIdent.Name: 2.0}
@@ -325,12 +327,13 @@ func (e *Enclave) execBucketLocked(rec *storedRecord, rawQuery string, call *ast
 	if !ok {
 		return QueryResult{}, fmt.Errorf("%w: bucket requires numeric field %s", ErrTypeMismatch, fieldIdent.Name)
 	}
-
-	low := int64(num/step) * int64(step)
-	if num < 0 && float64(low) > num {
-		low -= int64(step)
+	if math.IsNaN(num) || math.IsInf(num, 0) || math.Abs(num) > maxBucketBound {
+		return QueryResult{}, fmt.Errorf("%w: field %s value out of bucketable range", ErrInvalidQuery, fieldIdent.Name)
 	}
-	high := low + int64(step)
+
+	stepInt := int64(step)
+	low := int64(math.Floor(num/step)) * stepInt
+	high := low + stepInt
 	bucketStr := fmt.Sprintf("%d-%d", low, high)
 
 	totalBits := e.chargeBudgetLocked(rec.id, costs)

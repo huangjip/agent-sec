@@ -63,10 +63,10 @@ All metrics below are generated reproducibly by `go run ./cmd/eval` and recorded
 
 | Operation | p50 Latency | p95 Latency |
 | :--- | :---: | :---: |
-| `ForwardTrace(assetID)` | `3.27 µs` | `7.68 µs` |
-| `BackwardTrace(sinkID)` | `60.93 µs` | `424.30 µs` |
-| `BlastRadius(sink)` | `62.92 µs` | `182.75 µs` |
-| `VerifyIntegrity()` (full DAG re-hash + cycle check) | `1235.68 µs` (`1.24 ms`) | `2214.39 µs` (`2.21 ms`) |
+| `ForwardTrace(assetID)` | `3.26 µs` | `5.90 µs` |
+| `BackwardTrace(sinkID)` | `61.70 µs` | `414.12 µs` |
+| `BlastRadius(sink)` | `63.95 µs` | `270.50 µs` |
+| `VerifyIntegrity()` (full DAG re-hash + cycle check) | `1216.68 µs` (`1.22 ms`) | `2235.52 µs` (`2.24 ms`) |
 
 ## 5. Honest Limitations & Scope Boundaries
 

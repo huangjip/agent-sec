@@ -54,6 +54,17 @@ func TestSelectiveDisclosureAndForgeryRejection(t *testing.T) {
 		t.Fatalf("expected ErrInvalidSignature with wrong key, got %v", err)
 	}
 
+	// Malformed public key must return ErrInvalidSignature without panicking.
+	if _, err := VerifyPresentation(pres, ed25519.PublicKey("short"), time.Now().UTC()); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected ErrInvalidSignature with malformed key, got %v", err)
+	}
+
+	// Presentation without RFC 9901 trailing '~' rejected.
+	noTrail := strings.TrimSuffix(pres, "~")
+	if _, err := VerifyPresentation(noTrail, issuer.PubKey, time.Now().UTC()); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("expected ErrInvalidToken without trailing tilde, got %v", err)
+	}
+
 	// Forged disclosure appended to valid JWT rejected.
 	forgedRaw, _ := json.Marshal([]any{"fakesalt", "admin", true})
 	forgedDisc := base64.RawURLEncoding.EncodeToString(forgedRaw)

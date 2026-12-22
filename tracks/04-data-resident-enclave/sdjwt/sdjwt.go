@@ -198,7 +198,7 @@ func (c *Credential) Present(selectedClaims []string) (string, error) {
 // of every disclosed claim, rejecting any forged or tampered presentation.
 func VerifyPresentation(presentation string, pubKey ed25519.PublicKey, now time.Time) (VerifiedPresentation, error) {
 	segments := strings.Split(presentation, "~")
-	if len(segments) < 2 {
+	if len(segments) < 2 || segments[len(segments)-1] != "" {
 		return VerifiedPresentation{}, ErrInvalidToken
 	}
 
@@ -207,6 +207,9 @@ func VerifyPresentation(presentation string, pubKey ed25519.PublicKey, now time.
 		return VerifiedPresentation{}, ErrInvalidToken
 	}
 
+	if len(pubKey) != ed25519.PublicKeySize {
+		return VerifiedPresentation{}, ErrInvalidSignature
+	}
 	sigBytes, err := base64.RawURLEncoding.DecodeString(jwsParts[2])
 	if err != nil {
 		return VerifiedPresentation{}, ErrInvalidToken
@@ -245,13 +248,8 @@ func VerifyPresentation(presentation string, pubKey ed25519.PublicKey, now time.
 	usedDigests := make(map[string]bool)
 	disclosed := make(map[string]any)
 
-	// Last segment after trailing '~' is empty (no KB-JWT); reject unexpected trailing data.
-	for i := 1; i < len(segments); i++ {
-		seg := segments[i]
+	for _, seg := range segments[1 : len(segments)-1] {
 		if seg == "" {
-			if i == len(segments)-1 {
-				continue
-			}
 			return VerifiedPresentation{}, ErrInvalidToken
 		}
 		dig := disclosureDigest(seg)
