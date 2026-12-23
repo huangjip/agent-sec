@@ -1,8 +1,13 @@
 package ledger
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -384,5 +389,411 @@ func TestEdgeDeletionTamperDetection(t *testing.T) {
 		})
 	}
 }
+
+func TestSignedCheckpointAndEquivalenceClassTamperClosure(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	otherPub, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+
+	l := New()
+	a, _ := l.AddNode(NodeDataAsset, "passport", nil, map[string]string{"owner": "alice"})
+	lease, _ := l.AddNode(NodeLease, "lease_1", []string{a.ID}, map[string]string{
+		"lease_id":    "lease_1",
+		"target_sink": "mcp://compromised",
+	})
+	_, _ = l.AddEdge(a.ID, lease.ID, EdgeComputedBy, nil)
+
+	// Checkpoint CP1 BEFORE revocation (Seq == 3).
+	cpBeforeRevoke, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint before revoke: %v", err)
+	}
+	rawBeforeRevoke, _ := l.ExportJSON()
+
+	// Now revoke the lease (appends revocation node Seq=4 + REVOKED_BY edge Seq=5) and sign CP2.
+	if _, err := l.RevokeBlastRadius("mcp://compromised", "compromised", nil); err != nil {
+		t.Fatalf("RevokeBlastRadius: %v", err)
+	}
+	cpAfterRevoke, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint after revoke: %v", err)
+	}
+	rawAfterRevoke, _ := l.ExportJSON()
+
+	// 0. Valid ImportVerifiedJSON and ImportVerifiedAdvanceJSON pass.
+	verified, err := ImportVerifiedJSON(rawAfterRevoke, cpAfterRevoke, pub)
+	if err != nil || verified.EntryCount() != 5 {
+		t.Fatalf("ImportVerifiedJSON valid failed: %v", err)
+	}
+	advanced, err := ImportVerifiedAdvanceJSON(rawAfterRevoke, cpBeforeRevoke, cpAfterRevoke, pub)
+	if err != nil || advanced.EntryCount() != 5 {
+		t.Fatalf("ImportVerifiedAdvanceJSON valid failed: %v", err)
+	}
+
+	// 1. Whole-chain rewrite attack (attacker builds a brand-new internally consistent chain
+	// omitting REVOKED_BY, with valid keyless HeadHash/EntryCount). Keyless ImportJSON accepts it,
+	// whereas ImportVerifiedJSON MUST reject it with ErrTamperDetected!
+	forgedLedger := New()
+	fa, _ := forgedLedger.AddNode(NodeDataAsset, "passport", nil, map[string]string{"owner": "mallory"})
+	fl, _ := forgedLedger.AddNode(NodeLease, "lease_1", []string{fa.ID}, map[string]string{
+		"lease_id":    "lease_1",
+		"target_sink": "mcp://compromised",
+	})
+	_, _ = forgedLedger.AddEdge(fa.ID, fl.ID, EdgeComputedBy, nil)
+	_, _ = forgedLedger.AddNode(NodeDataAsset, "filler_4", nil, nil)
+	_, _ = forgedLedger.AddNode(NodeDataAsset, "filler_5", nil, nil)
+	forgedRaw, _ := forgedLedger.ExportJSON()
+	if _, err := ImportVerifiedJSON(forgedRaw, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("whole-chain rewrite bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 2. Tail truncation attack (strip REVOKED_BY + revocation node and rewrite HeadHash & EntryCount
+	// to Seq=3 pre-revocation snapshot) against pinned cpAfterRevoke.
+	if _, err := ImportVerifiedJSON(rawBeforeRevoke, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("tail truncation bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 3. Rollback attack: attacker replays genuinely signed older checkpoint cpBeforeRevoke + rawBeforeRevoke
+	// against verifier holding watermark cpAfterRevoke.
+	if _, err := ImportVerifiedAdvanceJSON(rawBeforeRevoke, cpAfterRevoke, cpBeforeRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("checkpoint rollback bypassed ImportVerifiedAdvanceJSON: %v", err)
+	}
+
+	// 4. Split-view / history fork attack: even if a compromised signer signs forgedLedger at Seq=5,
+	// VerifyTrustedPrefix against earlier pinned cpBeforeRevoke catches the prefix divergence at Seq=3!
+	cpForked, _ := forgedLedger.SignCheckpoint(priv)
+	if _, err := ImportVerifiedAdvanceJSON(forgedRaw, cpBeforeRevoke, cpForked, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("forked history bypassed prefix check: %v", err)
+	}
+
+	// 5. Unsigned trailing append attack: attacker appends extra node to valid ledger without new checkpoint.
+	_, _ = verified.AddNode(NodeDataAsset, "unsigned_append", nil, nil)
+	rawUnsignedTail, _ := verified.ExportJSON()
+	if _, err := ImportVerifiedJSON(rawUnsignedTail, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("unsigned tail append bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 6. Wrong public key or attacker-signed checkpoint rejected.
+	cpAttacker, _ := forgedLedger.SignCheckpoint(otherPriv)
+	if _, err := ImportVerifiedJSON(forgedRaw, cpAttacker, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("attacker-signed checkpoint bypassed ImportVerifiedJSON: %v", err)
+	}
+	if _, err := ImportVerifiedJSON(rawAfterRevoke, cpAfterRevoke, otherPub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("wrong verifier key bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 7. Node array reordering in JSON snapshot rejected even with intact hashes.
+	var reorderedSnap Snapshot
+	_ = json.Unmarshal(rawAfterRevoke, &reorderedSnap)
+	reorderedSnap.Nodes[0], reorderedSnap.Nodes[1] = reorderedSnap.Nodes[1], reorderedSnap.Nodes[0]
+	reorderedBytes, _ := json.Marshal(reorderedSnap)
+	if _, err := ImportVerifiedJSON(reorderedBytes, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("node reordering bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 8. In-memory clearing of l.revoked index caught by VerifyIntegrity.
+	clear(l.revoked)
+	if err := l.VerifyIntegrity(); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("in-memory revoked-index clear bypassed VerifyIntegrity: %v", err)
+	}
+}
+
+func TestCheckpointTupleInjectivityAndHexValidation(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	// Length-prefixed encoding is injective even across arbitrary NUL/colon payloads.
+	if bytes.Equal(
+		checkpointSigningMessage(1, "aa\x002:bb"),
+		checkpointSigningMessage(1, "aa"),
+	) {
+		t.Fatalf("checkpointSigningMessage collided on distinct headHash strings")
+	}
+
+	// Malformed HeadHash values (NUL bytes, wrong length, uppercase, non-hex) are rejected
+	// even if signed directly with the valid Ed25519 private key.
+	malformedHeads := []struct {
+		seq  uint64
+		head string
+	}{
+		{0, "00"},
+		{1, ""},
+		{1, strings.Repeat("a", 63) + "\x00"},
+		{1, strings.Repeat("a", 32) + "\x00" + strings.Repeat("b", 31)},
+		{1, strings.Repeat("A", 64)},
+		{1, strings.Repeat("g", 64)},
+		{1, strings.Repeat("a", 63)},
+		{1, strings.Repeat("a", 65)},
+	}
+	for _, tc := range malformedHeads {
+		rawSig := ed25519.Sign(priv, checkpointSigningMessage(tc.seq, tc.head))
+		cp := SignedCheckpoint{
+			Seq:      tc.seq,
+			HeadHash: tc.head,
+			Sig:      base64.RawURLEncoding.EncodeToString(rawSig),
+		}
+		if err := VerifyCheckpointSignature(cp, pub); !errors.Is(err, ErrTamperDetected) {
+			t.Fatalf("seq=%d head=%q: expected ErrTamperDetected, got %v", tc.seq, tc.head, err)
+		}
+	}
+
+	// Empty ledger (Seq == 0, HeadHash == "") still signs and verifies cleanly.
+	empty := New()
+	emptyCP, err := empty.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("empty SignCheckpoint: %v", err)
+	}
+	if err := empty.VerifyAgainstCheckpoint(emptyCP, pub); err != nil {
+		t.Fatalf("empty VerifyAgainstCheckpoint: %v", err)
+	}
+}
+
+func TestRecordLeaseRevocationAndIsRevoked(t *testing.T) {
+	l := New()
+	asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+	leaseNode, _ := l.AddNode(NodeLease, "lease_direct", []string{asset.ID}, map[string]string{
+		"lease_id":    "lease_direct",
+		"target_sink": "hotel.example.com",
+	})
+	_, _ = l.AddEdge(asset.ID, leaseNode.ID, EdgeComputedBy, nil)
+
+	if l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("fresh lease node must not be revoked")
+	}
+	if err := l.RecordLeaseRevocation(leaseNode.ID, "lease_direct", "user revoked"); err != nil {
+		t.Fatalf("RecordLeaseRevocation: %v", err)
+	}
+	if !l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("expected IsRevoked == true after RecordLeaseRevocation")
+	}
+	entriesAfterFirst := l.EntryCount()
+	// Idempotent second call does not append duplicate revocation nodes/edges.
+	if err := l.RecordLeaseRevocation(leaseNode.ID, "lease_direct", "duplicate call"); err != nil {
+		t.Fatalf("idempotent RecordLeaseRevocation: %v", err)
+	}
+	if l.EntryCount() != entriesAfterFirst {
+		t.Fatalf("duplicate RecordLeaseRevocation appended entries (%d -> %d)", entriesAfterFirst, l.EntryCount())
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		t.Fatalf("VerifyIntegrity: %v", err)
+	}
+}
+
+func TestDeferredRevocationFlushedOnFailedBlastRadiusCallback(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	l := New()
+	asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+	leaseNode, _ := l.AddNode(NodeLease, "lease_cb_fail", []string{asset.ID}, map[string]string{
+		"lease_id":    "lease_cb_fail",
+		"target_sink": "mcp://flaky-sink",
+	})
+	_, _ = l.AddEdge(asset.ID, leaseNode.ID, EdgeComputedBy, nil)
+
+	sentinel := errors.New("callback failed after local revoke")
+	_, err := l.RevokeBlastRadius("mcp://flaky-sink", "batch", func(leaseID string) error {
+		if rErr := l.RecordLeaseRevocation(leaseNode.ID, leaseID, "direct"); rErr != nil {
+			t.Fatalf("RecordLeaseRevocation inside callback: %v", rErr)
+		}
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("expected sentinel error, got %v", err)
+	}
+	if !l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("expected deferred revocation to flush on callback failure")
+	}
+	br := l.BlastRadius("mcp://flaky-sink")
+	if len(br.ActiveLeases) != 0 || len(br.RevokedLeases) != 1 {
+		t.Fatalf("BlastRadius active=%d revoked=%d, want 0 and 1", len(br.ActiveLeases), len(br.RevokedLeases))
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		t.Fatalf("VerifyIntegrity: %v", err)
+	}
+	cp, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint: %v", err)
+	}
+	raw, _ := l.ExportJSON()
+	imported, err := ImportVerifiedJSON(raw, cp, pub)
+	if err != nil || !imported.IsRevoked(leaseNode.ID) {
+		t.Fatalf("ImportVerifiedJSON missing flushed REVOKED_BY edge: err=%v", err)
+	}
+}
+
+func TestMidFlightSnapshotFlushesDeferredRevocationWithoutDuplicateEdges(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+
+	for _, cbErr := range []error{nil, errors.New("callback hung then timed out")} {
+		name := "callback_succeeds"
+		if cbErr != nil {
+			name = "callback_fails"
+		}
+		t.Run(name, func(t *testing.T) {
+			l := New()
+			asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+			l1, _ := l.AddNode(NodeLease, "lease_1", []string{asset.ID}, map[string]string{
+				"lease_id":    "lease_1",
+				"target_sink": "mcp://hung-sink",
+			})
+			_, _ = l.AddEdge(asset.ID, l1.ID, EdgeComputedBy, nil)
+			l2, _ := l.AddNode(NodeLease, "lease_2", []string{asset.ID}, map[string]string{
+				"lease_id":    "lease_2",
+				"target_sink": "mcp://hung-sink",
+			})
+			_, _ = l.AddEdge(asset.ID, l2.ID, EdgeComputedBy, nil)
+
+			inCallback := make(chan struct{})
+			unblockCallback := make(chan struct{})
+			doneCh := make(chan struct {
+				rep RevocationReport
+				err error
+			}, 1)
+
+			var once sync.Once
+			go func() {
+				rep, err := l.RevokeBlastRadius("mcp://hung-sink", "blast radius", func(leaseID string) error {
+					if leaseID == "lease_1" {
+						once.Do(func() { close(inCallback) })
+						<-unblockCallback
+						return cbErr
+					}
+					return nil
+				})
+				doneCh <- struct {
+					rep RevocationReport
+					err error
+				}{rep, err}
+			}()
+
+			<-inCallback
+			// Direct revocation of lease_1 commits while RevokeBlastRadius callback for lease_1 is still blocked!
+			if err := l.RecordLeaseRevocation(l1.ID, "lease_1", "direct operator revoke"); err != nil {
+				t.Fatalf("RecordLeaseRevocation: %v", err)
+			}
+
+			// Mid-flight SignCheckpoint + ExportJSON -> ImportVerifiedJSON MUST include REVOKED_BY for lease_1!
+			cpMid, err := l.SignCheckpoint(priv)
+			if err != nil {
+				t.Fatalf("mid-flight SignCheckpoint: %v", err)
+			}
+			rawMid, err := l.ExportJSON()
+			if err != nil {
+				t.Fatalf("mid-flight ExportJSON: %v", err)
+			}
+			importedMid, err := ImportVerifiedJSON(rawMid, cpMid, pub)
+			if err != nil {
+				t.Fatalf("mid-flight ImportVerifiedJSON: %v", err)
+			}
+			if !importedMid.IsRevoked(l1.ID) {
+				t.Fatalf("mid-flight imported snapshot omitted committed revocation of lease_1")
+			}
+			brMid := importedMid.BlastRadius("mcp://hung-sink")
+			if len(brMid.RevokedLeases) != 1 || brMid.RevokedLeases[0].ID != l1.ID || len(brMid.ActiveLeases) != 1 {
+				t.Fatalf("unexpected mid-flight BlastRadius: active=%d revoked=%d",
+					len(brMid.ActiveLeases), len(brMid.RevokedLeases))
+			}
+
+			// Unblock RevokeBlastRadius callback and verify zero duplicate REVOKED_BY edges and valid prefix chain.
+			close(unblockCallback)
+			res := <-doneCh
+			if cbErr != nil && !errors.Is(res.err, cbErr) {
+				t.Fatalf("expected callback error %v, got %v", cbErr, res.err)
+			}
+			if cbErr == nil && (res.err != nil || len(res.rep.RevokedLeaseIDs) != 2) {
+				t.Fatalf("unexpected batch result: rep=%+v err=%v", res.rep, res.err)
+			}
+			if err := l.VerifyIntegrity(); err != nil {
+				t.Fatalf("post-unblock VerifyIntegrity: %v", err)
+			}
+
+			revokedEdges := map[string]int{}
+			rawFinal, err := l.ExportJSON()
+			if err != nil {
+				t.Fatalf("final ExportJSON: %v", err)
+			}
+			var snapFinal Snapshot
+			_ = json.Unmarshal(rawFinal, &snapFinal)
+			for _, e := range snapFinal.Edges {
+				if e.Type == EdgeRevokedBy {
+					revokedEdges[e.From]++
+				}
+			}
+			if revokedEdges[l1.ID] != 1 || revokedEdges[l2.ID] != 1 {
+				t.Fatalf("expected exactly 1 REVOKED_BY edge per lease (0 duplicates), got %v", revokedEdges)
+			}
+
+			cpFinal, err := l.SignCheckpoint(priv)
+			if err != nil {
+				t.Fatalf("final SignCheckpoint: %v", err)
+			}
+			if _, err := ImportVerifiedAdvanceJSON(rawFinal, cpMid, cpFinal, pub); err != nil {
+				t.Fatalf("ImportVerifiedAdvanceJSON(cpMid -> cpFinal) failed: %v", err)
+			}
+		})
+	}
+
+	t.Run("single_lease_export_before_sign_zero_orphan_batch_nodes", func(t *testing.T) {
+		l := New()
+		asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+		l1, _ := l.AddNode(NodeLease, "lease_only", []string{asset.ID}, map[string]string{
+			"lease_id":    "lease_only",
+			"target_sink": "mcp://single-sink",
+		})
+		_, _ = l.AddEdge(asset.ID, l1.ID, EdgeComputedBy, nil)
+
+		inCB := make(chan struct{})
+		unblockCB := make(chan struct{})
+		done := make(chan RevocationReport, 1)
+		go func() {
+			rep, err := l.RevokeBlastRadius("mcp://single-sink", "blast", func(_ string) error {
+				close(inCB)
+				<-unblockCB
+				return nil
+			})
+			if err != nil {
+				t.Errorf("RevokeBlastRadius: %v", err)
+			}
+			done <- rep
+		}()
+
+		<-inCB
+		if err := l.RecordLeaseRevocation(l1.ID, "lease_only", "direct"); err != nil {
+			t.Fatalf("RecordLeaseRevocation: %v", err)
+		}
+		// ExportJSON first, then SignCheckpoint: both must observe identical flushed chain state.
+		rawMid, err := l.ExportJSON()
+		if err != nil {
+			t.Fatalf("ExportJSON: %v", err)
+		}
+		cpMid, err := l.SignCheckpoint(priv)
+		if err != nil {
+			t.Fatalf("SignCheckpoint: %v", err)
+		}
+		impMid, err := ImportVerifiedJSON(rawMid, cpMid, pub)
+		if err != nil || !impMid.IsRevoked(l1.ID) || len(impMid.BlastRadius("mcp://single-sink").ActiveLeases) != 0 {
+			t.Fatalf("ImportVerifiedJSON mid-flight failed: err=%v", err)
+		}
+		entriesMid := l.EntryCount()
+		close(unblockCB)
+		rep := <-done
+		if len(rep.RevokedLeaseIDs) != 1 || rep.RevokedLeaseIDs[0] != "lease_only" {
+			t.Fatalf("unexpected RevocationReport: %+v", rep)
+		}
+		if l.EntryCount() != entriesMid {
+			t.Fatalf("expected 0 orphan batch nodes/edges when all leases already flushed (%d -> %d)", entriesMid, l.EntryCount())
+		}
+		if err := l.VerifyAgainstCheckpoint(cpMid, pub); err != nil {
+			t.Fatalf("VerifyAgainstCheckpoint: %v", err)
+		}
+	})
+}
+
+
+
+
 
 

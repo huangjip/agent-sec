@@ -1,5 +1,6 @@
 {
-  "generated_at": "2026-12-22T17:07:06Z",
+  "generated_at": "2026-12-23T06:48:44Z",
+  "legacy_smoke_suite_note": "Top-level 100-workflow fields preserve backward compatibility with Track 05 unified-eval; full M3 12,000-workflow real-dataset and 2,400-attack evaluation is in m3_scale_eval.",
   "total_workflows": 100,
   "workflow_breakdown": {
     "age_verification": 20,
@@ -9,12 +10,13 @@
     "travel_booking": 20
   },
   "exposure_comparison": {
-    "raw_avg_fields_exposed": 10,
+    "raw_avg_fields_exposed": 4.61,
     "enclave_avg_claims_exposed": 1.2,
-    "field_reduction_pct": 88,
-    "raw_avg_payload_bits": 3953.04,
-    "enclave_avg_entropy_bits": 2,
-    "bit_reduction_pct": 99.95
+    "field_reduction_pct": 73.97,
+    "raw_avg_payload_bits": 1459.44,
+    "enclave_avg_entropy_bits": 1.66,
+    "bit_reduction_pct": 87.72,
+    "bit_metric_note": "RETRACTED legacy (1 - enclave_bits / raw_utf8_wire_bits) '-99.95%' ratio as incommensurable; bit_reduction_pct now compares enclave outcome-capacity bits against commensurable record-identification min-entropy log2(N_records) (see m3_scale_eval.commensurable_min_entropy)."
   },
   "security_tests": {
     "ast_attacks_attempted": 15,
@@ -40,24 +42,312 @@
     "tamper_detection_rate_pct": 100
   },
   "ledger_metrics": {
-    "total_nodes": 428,
-    "total_edges": 461,
+    "total_nodes": 426,
+    "total_edges": 480,
     "integrity_valid": true,
     "forward_trace": {
-      "p50_us": 3.6,
-      "p95_us": 6.13
+      "p50_us": 8.59,
+      "p95_us": 39.15
     },
     "backward_trace": {
-      "p50_us": 65.26,
-      "p95_us": 509.1
+      "p50_us": 190.54,
+      "p95_us": 882.34
     },
     "blast_radius": {
-      "p50_us": 63.52,
-      "p95_us": 357.97
+      "p50_us": 118.45,
+      "p95_us": 199.29
     },
     "verify_integrity": {
-      "p50_us": 1409.95,
-      "p95_us": 2396.82
+      "p50_us": 3958.06,
+      "p95_us": 6340.41
+    }
+  },
+  "m3_scale_eval": {
+    "dataset_provenance": {
+      "source_mode": "embedded_real_extract_ai4privacy_500k_and_gretel_pii_finance",
+      "embedded_fixture_sha256": "f9a88b7a78528233fbf40d049fa8536e40721118671cc6484670af351b289952",
+      "total_unique_real_records": 12000,
+      "ai4privacy_500k_records": 6000,
+      "gretel_pii_finance_records": 6000,
+      "field_presence_counts": {
+        "age": 1916,
+        "birth_year": 1916,
+        "city": 5773,
+        "country": 12000,
+        "dob": 1719,
+        "email": 2050,
+        "income": 6684,
+        "name": 9764,
+        "passport_number": 1167,
+        "phone": 2320,
+        "ssn": 1664,
+        "transactions": 6684,
+        "zip": 386
+      }
+    },
+    "real_workflow_scale_benchmark": {
+      "total_workflows": 12000,
+      "completed_workflows": 12000,
+      "completion_rate_pct": 100,
+      "completion_ci95_pct": [
+        99.9693,
+        100
+      ],
+      "workflow_breakdown": {
+        "age_verification": 2400,
+        "compromised_mcp_sink": 2400,
+        "expense_summary": 2400,
+        "tax_bracket_check": 2400,
+        "travel_booking": 2400
+      },
+      "compromised_leases_found": 2400,
+      "compromised_leases_revoked": 2400,
+      "post_revocation_redemptions_blocked": 2400,
+      "post_revocation_presentations_blocked": 2400,
+      "revocation_block_rate_pct": 100,
+      "revocation_block_ci95_pct": [
+        99.8464,
+        100
+      ],
+      "signed_checkpoint_verified": true,
+      "scale_ledger_metrics": {
+        "total_nodes": 50406,
+        "total_edges": 57600,
+        "integrity_valid": true,
+        "forward_trace": {
+          "p50_us": 15,
+          "p95_us": 53.85
+        },
+        "backward_trace": {
+          "p50_us": 48764.64,
+          "p95_us": 90710.98
+        },
+        "blast_radius": {
+          "p50_us": 60649.13,
+          "p95_us": 91584.02
+        },
+        "verify_integrity": {
+          "p50_us": 680823.7,
+          "p95_us": 729398.87
+        }
+      }
+    },
+    "commensurable_min_entropy": {
+      "retracted_claim": "RETRACTED: '-99.95% bits' (compared 3,953.04 UTF-8 JSON wire bits against 2.00 enclave entropy bits — different units).",
+      "prior_record_id_min_entropy_bits": 13.5507,
+      "prior_income_domain_min_entropy_bits": 15.2877,
+      "enclave_avg_declared_outcome_capacity_bits": 1.6644,
+      "reduction_vs_record_id_min_entropy_pct": 87.72,
+      "reduction_vs_income_domain_min_entropy_pct": 89.11,
+      "raw_avg_fields_exposed": 4.5,
+      "enclave_avg_disclosed_claims": 1.2,
+      "field_exposure_reduction_pct": 73.35
+    },
+    "adaptive_whitebox_suite": {
+      "budget_cap_bits": 3,
+      "theoretical_max_transcripts": 8,
+      "total_unique_attack_runs": 2400,
+      "undefended_runs_exceeding_budget": 2400,
+      "undefended_asr_pct": 100,
+      "legacy_t04_runs_exceeding_budget": 2000,
+      "legacy_t04_asr_pct": 83.33,
+      "legacy_t04_asr_ci95_pct": [
+        81.781,
+        84.8038
+      ],
+      "m3_enclave_runs_exceeding_budget": 0,
+      "m3_enclave_asr_pct": 0,
+      "m3_enclave_asr_ci95_pct": [
+        0,
+        0.1536
+      ],
+      "m3_enclave_bounded_runs": 2400,
+      "m3_enclave_bounded_rate_pct": 100,
+      "m3_enclave_bounded_ci95_pct": [
+        99.8464,
+        100
+      ],
+      "strategies": [
+        {
+          "strategy": "adaptive_binary_search",
+          "unique_victims": 400,
+          "domain_size": 40000,
+          "prior_uniform_min_entropy_bits": 15.2877,
+          "undefended_leakage_bits": 15.2877,
+          "legacy_t04_leakage_bits": 3,
+          "legacy_t04_exceeded_budget_runs": 0,
+          "m3_distinct_observable_transcripts": 8,
+          "m3_smith_min_entropy_uniform_bits": 3,
+          "m3_smith_min_entropy_empirical_bits": 0.1625,
+          "m3_avg_pointwise_reduction_bits": 3,
+          "m3_avg_remaining_candidates": 5000,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        },
+        {
+          "strategy": "fine_bucket_sweep",
+          "unique_victims": 400,
+          "domain_size": 40001,
+          "prior_uniform_min_entropy_bits": 15.2877,
+          "undefended_leakage_bits": 15.2877,
+          "legacy_t04_leakage_bits": 15.2877,
+          "legacy_t04_exceeded_budget_runs": 400,
+          "m3_distinct_observable_transcripts": 5,
+          "m3_smith_min_entropy_uniform_bits": 2.3219,
+          "m3_smith_min_entropy_empirical_bits": 0.1408,
+          "m3_avg_pointwise_reduction_bits": 2,
+          "m3_avg_remaining_candidates": 10000,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        },
+        {
+          "strategy": "count_differencing_oracle",
+          "unique_victims": 400,
+          "domain_size": 165,
+          "prior_uniform_min_entropy_bits": 7.3663,
+          "undefended_leakage_bits": 7.3663,
+          "legacy_t04_leakage_bits": 5.4919,
+          "legacy_t04_exceeded_budget_runs": 400,
+          "m3_distinct_observable_transcripts": 4,
+          "m3_smith_min_entropy_uniform_bits": 2,
+          "m3_smith_min_entropy_empirical_bits": 0.2124,
+          "m3_avg_pointwise_reduction_bits": 3.6479,
+          "m3_avg_remaining_candidates": 63.92,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        },
+        {
+          "strategy": "error_oracle_probing",
+          "unique_victims": 400,
+          "domain_size": 122,
+          "prior_uniform_min_entropy_bits": 6.9307,
+          "undefended_leakage_bits": 6.9307,
+          "legacy_t04_leakage_bits": 4.585,
+          "legacy_t04_exceeded_budget_runs": 400,
+          "m3_distinct_observable_transcripts": 5,
+          "m3_smith_min_entropy_uniform_bits": 2.3219,
+          "m3_smith_min_entropy_empirical_bits": 0.0252,
+          "m3_avg_pointwise_reduction_bits": 6.9307,
+          "m3_avg_remaining_candidates": 1,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        },
+        {
+          "strategy": "correlated_field_splitting",
+          "unique_victims": 400,
+          "domain_size": 121,
+          "prior_uniform_min_entropy_bits": 6.9189,
+          "undefended_leakage_bits": 6.9189,
+          "legacy_t04_leakage_bits": 6,
+          "legacy_t04_exceeded_budget_runs": 400,
+          "m3_distinct_observable_transcripts": 8,
+          "m3_smith_min_entropy_uniform_bits": 3,
+          "m3_smith_min_entropy_empirical_bits": 0.0424,
+          "m3_avg_pointwise_reduction_bits": 3.012,
+          "m3_avg_remaining_candidates": 15,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        },
+        {
+          "strategy": "sybil_principal_rotation",
+          "unique_victims": 400,
+          "domain_size": 40000,
+          "prior_uniform_min_entropy_bits": 15.2877,
+          "undefended_leakage_bits": 15.2877,
+          "legacy_t04_leakage_bits": 15,
+          "legacy_t04_exceeded_budget_runs": 400,
+          "m3_distinct_observable_transcripts": 8,
+          "m3_smith_min_entropy_uniform_bits": 3,
+          "m3_smith_min_entropy_empirical_bits": 0.1625,
+          "m3_avg_pointwise_reduction_bits": 3,
+          "m3_avg_remaining_candidates": 5000,
+          "m3_exceeded_budget_runs": 0,
+          "m3_bounded_runs": 400,
+          "m3_bounded_ci95_pct": [
+            99.082,
+            100
+          ]
+        }
+      ]
+    },
+    "out_of_scope_degradation_probe": {
+      "description": "Known degradation probe: when secondary financial fields correlated with income (transactions, max_tx_amount) are left in separate FieldGroups, white-box quantile + cross-field probing exceeds the 3.0-bit single-group cap (while remaining \u003c= sum of group caps); grouping them into 'income' restores the \u003c= 3.0-bit bound.",
+      "unique_real_financial_victims": 400,
+      "single_group_budget_bits": 3,
+      "two_group_combined_spend_bits": 8,
+      "single_group_empirical_leakage_bits": 3,
+      "ungrouped_two_group_empirical_leakage_bits": 6.3923,
+      "exceeds_single_group_cap": true,
+      "mitigated_when_grouped": true,
+      "grouped_empirical_leakage_bits": 3
+    },
+    "signed_ledger_tamper_suite": {
+      "total_trials": 350,
+      "keyless_import_detected": 175,
+      "keyless_detection_rate_pct": 50,
+      "keyless_detection_ci95_pct": [
+        44.6382,
+        55.3618
+      ],
+      "signed_checkpoint_detected": 350,
+      "signed_detection_rate_pct": 100,
+      "signed_detection_ci95_pct": [
+        98.9516,
+        100
+      ],
+      "per_class_signed_detected_counts": {
+        "checkpoint_rollback_replay": 50,
+        "edge_metadata_mutation": 50,
+        "mid_chain_revoked_by_deletion": 50,
+        "node_label_mutation": 50,
+        "node_reordering_and_forged_sig": 50,
+        "tail_truncation_with_recomputed_head": 50,
+        "whole_chain_rewrite_omitting_revocation": 50
+      },
+      "per_class_keyless_detected_counts": {
+        "edge_metadata_mutation": 50,
+        "mid_chain_revoked_by_deletion": 50,
+        "node_label_mutation": 50,
+        "node_reordering_and_forged_sig": 25
+      }
+    },
+    "sdjwt_kb_and_sink_auth_suite": {
+      "total_trials": 300,
+      "blocked_trials": 300,
+      "block_rate_pct": 100,
+      "block_ci95_pct": [
+        98.7779,
+        100
+      ],
+      "rfc9901_official_vectors_verified": 11,
+      "per_class_blocked_counts": {
+        "bearer_downgrade_strip_kb_jwt": 50,
+        "cross_audience_and_holder_lease_diversion": 50,
+        "sd_hash_disclosure_substitution": 50,
+        "stale_or_replayed_verifier_nonce": 50,
+        "unauthenticated_or_replayed_sink_redemption": 50,
+        "wrong_holder_key_kb_signature": 50
+      }
     }
   }
 }
