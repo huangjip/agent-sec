@@ -357,6 +357,27 @@ func (l *Ledger) releasePendingRevokeLocked(leaseNodeID string) error {
 	return nil
 }
 
+func (l *Ledger) flushDeferredRevokesLocked() error {
+	if len(l.deferredRevoke) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(l.deferredRevoke))
+	for nodeID := range l.deferredRevoke {
+		keys = append(keys, nodeID)
+	}
+	slices.Sort(keys)
+	for _, nodeID := range keys {
+		d := l.deferredRevoke[nodeID]
+		if !l.revoked[nodeID] {
+			if err := l.appendSingleLeaseRevocationLocked(nodeID, d.leaseID, d.reason); err != nil {
+				return err
+			}
+		}
+		delete(l.deferredRevoke, nodeID)
+	}
+	return nil
+}
+
 // RecordLeaseRevocation appends a single-lease revocation event node and REVOKED_BY edge if
 // leaseNodeID is not already revoked. If leaseNodeID is currently inside a RevokeBlastRadius
 // batch, the revocation is recorded in deferredRevoke and flushed automatically if the batch fails.
@@ -797,14 +818,34 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	revNode, err := l.addNodeLocked(NodeQuery, "revoke:"+sinkOrSessionID, parentIDs, map[string]string{
+	var (
+		needBatch      []revokedEntry
+		batchParentIDs []string
+	)
+	for _, s := range succeeded {
+		if l.revoked[s.nodeID] {
+			delete(l.deferredRevoke, s.nodeID)
+			rep.RevokedLeaseIDs = append(rep.RevokedLeaseIDs, s.leaseID)
+			if fErr := l.releasePendingRevokeLocked(s.nodeID); fErr != nil {
+				errs = append(errs, fErr)
+			}
+			continue
+		}
+		needBatch = append(needBatch, s)
+		batchParentIDs = append(batchParentIDs, s.nodeID)
+	}
+	if len(needBatch) == 0 {
+		return rep, errors.Join(errs...)
+	}
+
+	revNode, err := l.addNodeLocked(NodeQuery, "revoke:"+sinkOrSessionID, batchParentIDs, map[string]string{
 		"action": "blast_radius_revocation",
 		"target": sinkOrSessionID,
 		"reason": reason,
 	})
 	if err != nil {
 		errs = append(errs, err)
-		for _, s := range succeeded {
+		for _, s := range needBatch {
 			if fErr := l.releasePendingRevokeLocked(s.nodeID); fErr != nil {
 				errs = append(errs, fErr)
 			}
@@ -813,7 +854,7 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 	}
 	rep.RevocationNodeID = revNode.ID
 
-	for _, s := range succeeded {
+	for _, s := range needBatch {
 		if _, err := l.addEdgeLocked(s.nodeID, revNode.ID, EdgeRevokedBy, map[string]string{
 			"reason":   reason,
 			"lease_id": s.leaseID,
@@ -838,10 +879,14 @@ type Snapshot struct {
 	Edges      []Edge `json:"edges"`
 }
 
-// ExportJSON serializes the ledger DAG to JSON.
+// ExportJSON flushes any committed deferred revocations and serializes the ledger DAG to JSON.
 func (l *Ledger) ExportJSON() ([]byte, error) {
-	l.mu.RLock()
-	defer l.mu.RUnlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if err := l.flushDeferredRevokesLocked(); err != nil {
+		return nil, err
+	}
 
 	snap := Snapshot{
 		HeadHash:   l.headHash,
@@ -923,15 +968,20 @@ func checkpointSigningMessage(seq uint64, headHash string) []byte {
 	return []byte(fmt.Sprintf("agent-sec.ledger.checkpoint.v1\x00%d\x00%d:%s", seq, len(headHash), headHash))
 }
 
-// SignCheckpoint signs the ledger's current (Seq, HeadHash) state with an Ed25519 private key.
+// SignCheckpoint flushes any committed deferred revocations and signs the ledger's
+// current (Seq, HeadHash) state with an Ed25519 private key.
 func (l *Ledger) SignCheckpoint(priv ed25519.PrivateKey) (SignedCheckpoint, error) {
 	if len(priv) != ed25519.PrivateKeySize {
 		return SignedCheckpoint{}, errors.New("ledger: invalid Ed25519 private key length")
 	}
-	l.mu.RLock()
+	l.mu.Lock()
+	if err := l.flushDeferredRevokesLocked(); err != nil {
+		l.mu.Unlock()
+		return SignedCheckpoint{}, err
+	}
 	seq := l.seq
 	head := l.headHash
-	l.mu.RUnlock()
+	l.mu.Unlock()
 
 	if !validCheckpointHead(seq, head) {
 		return SignedCheckpoint{}, fmt.Errorf("%w: malformed ledger head seq=%d head=%q", ErrTamperDetected, seq, head)

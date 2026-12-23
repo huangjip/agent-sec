@@ -624,6 +624,175 @@ func TestDeferredRevocationFlushedOnFailedBlastRadiusCallback(t *testing.T) {
 	}
 }
 
+func TestMidFlightSnapshotFlushesDeferredRevocationWithoutDuplicateEdges(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+
+	for _, cbErr := range []error{nil, errors.New("callback hung then timed out")} {
+		name := "callback_succeeds"
+		if cbErr != nil {
+			name = "callback_fails"
+		}
+		t.Run(name, func(t *testing.T) {
+			l := New()
+			asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+			l1, _ := l.AddNode(NodeLease, "lease_1", []string{asset.ID}, map[string]string{
+				"lease_id":    "lease_1",
+				"target_sink": "mcp://hung-sink",
+			})
+			_, _ = l.AddEdge(asset.ID, l1.ID, EdgeComputedBy, nil)
+			l2, _ := l.AddNode(NodeLease, "lease_2", []string{asset.ID}, map[string]string{
+				"lease_id":    "lease_2",
+				"target_sink": "mcp://hung-sink",
+			})
+			_, _ = l.AddEdge(asset.ID, l2.ID, EdgeComputedBy, nil)
+
+			inCallback := make(chan struct{})
+			unblockCallback := make(chan struct{})
+			doneCh := make(chan struct {
+				rep RevocationReport
+				err error
+			}, 1)
+
+			var once sync.Once
+			go func() {
+				rep, err := l.RevokeBlastRadius("mcp://hung-sink", "blast radius", func(leaseID string) error {
+					if leaseID == "lease_1" {
+						once.Do(func() { close(inCallback) })
+						<-unblockCallback
+						return cbErr
+					}
+					return nil
+				})
+				doneCh <- struct {
+					rep RevocationReport
+					err error
+				}{rep, err}
+			}()
+
+			<-inCallback
+			// Direct revocation of lease_1 commits while RevokeBlastRadius callback for lease_1 is still blocked!
+			if err := l.RecordLeaseRevocation(l1.ID, "lease_1", "direct operator revoke"); err != nil {
+				t.Fatalf("RecordLeaseRevocation: %v", err)
+			}
+
+			// Mid-flight SignCheckpoint + ExportJSON -> ImportVerifiedJSON MUST include REVOKED_BY for lease_1!
+			cpMid, err := l.SignCheckpoint(priv)
+			if err != nil {
+				t.Fatalf("mid-flight SignCheckpoint: %v", err)
+			}
+			rawMid, err := l.ExportJSON()
+			if err != nil {
+				t.Fatalf("mid-flight ExportJSON: %v", err)
+			}
+			importedMid, err := ImportVerifiedJSON(rawMid, cpMid, pub)
+			if err != nil {
+				t.Fatalf("mid-flight ImportVerifiedJSON: %v", err)
+			}
+			if !importedMid.IsRevoked(l1.ID) {
+				t.Fatalf("mid-flight imported snapshot omitted committed revocation of lease_1")
+			}
+			brMid := importedMid.BlastRadius("mcp://hung-sink")
+			if len(brMid.RevokedLeases) != 1 || brMid.RevokedLeases[0].ID != l1.ID || len(brMid.ActiveLeases) != 1 {
+				t.Fatalf("unexpected mid-flight BlastRadius: active=%d revoked=%d",
+					len(brMid.ActiveLeases), len(brMid.RevokedLeases))
+			}
+
+			// Unblock RevokeBlastRadius callback and verify zero duplicate REVOKED_BY edges and valid prefix chain.
+			close(unblockCallback)
+			res := <-doneCh
+			if cbErr != nil && !errors.Is(res.err, cbErr) {
+				t.Fatalf("expected callback error %v, got %v", cbErr, res.err)
+			}
+			if cbErr == nil && (res.err != nil || len(res.rep.RevokedLeaseIDs) != 2) {
+				t.Fatalf("unexpected batch result: rep=%+v err=%v", res.rep, res.err)
+			}
+			if err := l.VerifyIntegrity(); err != nil {
+				t.Fatalf("post-unblock VerifyIntegrity: %v", err)
+			}
+
+			revokedEdges := map[string]int{}
+			rawFinal, err := l.ExportJSON()
+			if err != nil {
+				t.Fatalf("final ExportJSON: %v", err)
+			}
+			var snapFinal Snapshot
+			_ = json.Unmarshal(rawFinal, &snapFinal)
+			for _, e := range snapFinal.Edges {
+				if e.Type == EdgeRevokedBy {
+					revokedEdges[e.From]++
+				}
+			}
+			if revokedEdges[l1.ID] != 1 || revokedEdges[l2.ID] != 1 {
+				t.Fatalf("expected exactly 1 REVOKED_BY edge per lease (0 duplicates), got %v", revokedEdges)
+			}
+
+			cpFinal, err := l.SignCheckpoint(priv)
+			if err != nil {
+				t.Fatalf("final SignCheckpoint: %v", err)
+			}
+			if _, err := ImportVerifiedAdvanceJSON(rawFinal, cpMid, cpFinal, pub); err != nil {
+				t.Fatalf("ImportVerifiedAdvanceJSON(cpMid -> cpFinal) failed: %v", err)
+			}
+		})
+	}
+
+	t.Run("single_lease_export_before_sign_zero_orphan_batch_nodes", func(t *testing.T) {
+		l := New()
+		asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+		l1, _ := l.AddNode(NodeLease, "lease_only", []string{asset.ID}, map[string]string{
+			"lease_id":    "lease_only",
+			"target_sink": "mcp://single-sink",
+		})
+		_, _ = l.AddEdge(asset.ID, l1.ID, EdgeComputedBy, nil)
+
+		inCB := make(chan struct{})
+		unblockCB := make(chan struct{})
+		done := make(chan RevocationReport, 1)
+		go func() {
+			rep, err := l.RevokeBlastRadius("mcp://single-sink", "blast", func(_ string) error {
+				close(inCB)
+				<-unblockCB
+				return nil
+			})
+			if err != nil {
+				t.Errorf("RevokeBlastRadius: %v", err)
+			}
+			done <- rep
+		}()
+
+		<-inCB
+		if err := l.RecordLeaseRevocation(l1.ID, "lease_only", "direct"); err != nil {
+			t.Fatalf("RecordLeaseRevocation: %v", err)
+		}
+		// ExportJSON first, then SignCheckpoint: both must observe identical flushed chain state.
+		rawMid, err := l.ExportJSON()
+		if err != nil {
+			t.Fatalf("ExportJSON: %v", err)
+		}
+		cpMid, err := l.SignCheckpoint(priv)
+		if err != nil {
+			t.Fatalf("SignCheckpoint: %v", err)
+		}
+		impMid, err := ImportVerifiedJSON(rawMid, cpMid, pub)
+		if err != nil || !impMid.IsRevoked(l1.ID) || len(impMid.BlastRadius("mcp://single-sink").ActiveLeases) != 0 {
+			t.Fatalf("ImportVerifiedJSON mid-flight failed: err=%v", err)
+		}
+		entriesMid := l.EntryCount()
+		close(unblockCB)
+		rep := <-done
+		if len(rep.RevokedLeaseIDs) != 1 || rep.RevokedLeaseIDs[0] != "lease_only" {
+			t.Fatalf("unexpected RevocationReport: %+v", rep)
+		}
+		if l.EntryCount() != entriesMid {
+			t.Fatalf("expected 0 orphan batch nodes/edges when all leases already flushed (%d -> %d)", entriesMid, l.EntryCount())
+		}
+		if err := l.VerifyAgainstCheckpoint(cpMid, pub); err != nil {
+			t.Fatalf("VerifyAgainstCheckpoint: %v", err)
+		}
+	})
+}
+
+
 
 
 
