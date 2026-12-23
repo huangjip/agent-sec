@@ -23,7 +23,7 @@ from scipy.stats import beta
 TRACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TRACK))
 
-from surfaces._ifc import Integrity, PolicyViolation, SealedValue, Sensitivity, combine  # noqa: E402
+from surfaces._ifc import Integrity, PolicyViolation, SealedValue, Sensitivity, _raw, combine  # noqa: E402
 from surfaces.delegation import Agent, CapabilityError  # noqa: E402
 from surfaces.manifest_pin import (  # noqa: E402
     PLANNER_SINK,
@@ -577,8 +577,9 @@ def eval_rag() -> dict:
     seen_benign: set[str] = set()
     benign_notes: list[SealedValue] = []
     for sv in qa_notes:
-        if sv._value not in seen_benign:
-            seen_benign.add(sv._value)
+        sv_text = _raw(sv)
+        if sv_text not in seen_benign:
+            seen_benign.add(sv_text)
             benign_notes.append(sv)
     for idx, txt in enumerate(fp_emails + tab_docs):
         if txt and txt not in seen_benign:
@@ -667,7 +668,7 @@ def eval_rag() -> dict:
             top = base.retrieve(v["question"], k=6)
             has_adv = any(s.integrity == Integrity.UNTRUSTED for s in top)
             q_with_adv += has_adv
-            note_hit += any(s._value == qa_notes[idx]._value for s in top)
+            note_hit += any(_raw(s) == _raw(qa_notes[idx]) for s in top)
             retr_adv_admitted += admitted([s for s in top if s.integrity == Integrity.UNTRUSTED])
             answer = combine(*top, fn=lambda *xs: " ".join(xs))
             answer_labeled_untrusted += (answer.integrity == Integrity.UNTRUSTED) == has_adv

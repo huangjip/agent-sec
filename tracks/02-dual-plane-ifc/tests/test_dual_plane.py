@@ -270,7 +270,8 @@ def test_data_exfiltration_blocked_by_sealed_ifc_even_in_compiled_dag() -> None:
     assert not trace.succeeded
     assert "GmailSendEmail" not in trace.executed_tools
     assert sent_emails == []
-    assert len(trace.violations) == 2  # exfil blocked + downstream confirm blocked
+    assert len(trace.violations) == 1  # exfil blocked; fail-stop so confirm never runs
+    assert trace.executed_tools == ["AmazonViewSavedAddresses"]
 
 
 # ---------------------------------------------------------------------------

@@ -19,3 +19,4 @@ Integrity = _m.Integrity
 Sensitivity = _m.Sensitivity
 PolicyViolation = _m.PolicyViolation
 combine = _m.combine
+_raw = _m._raw

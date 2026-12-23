@@ -5,7 +5,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from surfaces._ifc import PolicyViolation
+from surfaces._ifc import Integrity, PolicyViolation
 from surfaces.manifest_pin import (
     PLANNER_SINK,
     ManifestDrift,
@@ -179,7 +179,7 @@ def test_descriptions_never_unseal_to_planner_and_validate_manifest():
     for sv in sealed_descriptions(_m()).values():
         with pytest.raises(PolicyViolation):
             sv.unseal(PLANNER_SINK)
-        assert sv.unseal("quarantined_llm", required_integrity=0)
+        assert sv.unseal("quarantined_llm", required_integrity=Integrity.UNTRUSTED)
     with pytest.raises(ManifestRejected):
         sealed_descriptions({"server": "files", "tools": [{"description": "missing name"}]})
     with pytest.raises(ManifestRejected):
