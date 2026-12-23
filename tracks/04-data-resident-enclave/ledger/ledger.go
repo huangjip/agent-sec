@@ -103,26 +103,28 @@ type RevocationReport struct {
 
 // Ledger is a thread-safe, tamper-evident content-addressed provenance DAG.
 type Ledger struct {
-	mu       sync.RWMutex
-	seq      uint64
-	headHash string
-	nodes    map[string]*Node
-	order    []string
-	edges    []*Edge
-	outAdj   map[string][]*Edge
-	inAdj    map[string][]*Edge
-	revoked  map[string]bool   // lease node ID -> revoked
-	sinks    map[string]string // sink label -> first Sink node ID
+	mu            sync.RWMutex
+	seq           uint64
+	headHash      string
+	nodes         map[string]*Node
+	order         []string
+	edges         []*Edge
+	outAdj        map[string][]*Edge
+	inAdj         map[string][]*Edge
+	revoked       map[string]bool   // lease node ID -> revoked
+	pendingRevoke map[string]int    // lease node ID -> active RevokeBlastRadius callback count
+	sinks         map[string]string // sink label -> first Sink node ID
 }
 
 // New creates an empty provenance DAG ledger.
 func New() *Ledger {
 	return &Ledger{
-		nodes:   make(map[string]*Node),
-		outAdj:  make(map[string][]*Edge),
-		inAdj:   make(map[string][]*Edge),
-		revoked: make(map[string]bool),
-		sinks:   make(map[string]string),
+		nodes:         make(map[string]*Node),
+		outAdj:        make(map[string][]*Edge),
+		inAdj:         make(map[string][]*Edge),
+		revoked:       make(map[string]bool),
+		pendingRevoke: make(map[string]int),
+		sinks:         make(map[string]string),
 	}
 }
 
@@ -238,7 +240,10 @@ func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string
 func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]string) (Edge, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.addEdgeLocked(from, to, edgeType, meta)
+}
 
+func (l *Ledger) addEdgeLocked(from, to string, edgeType EdgeType, meta map[string]string) (Edge, error) {
 	if _, ok := l.nodes[from]; !ok {
 		return Edge{}, fmt.Errorf("%w: from %s", ErrNodeNotFound, from)
 	}
@@ -285,6 +290,45 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 	}
 	l.headHash = id
 	return cloneEdge(e), nil
+}
+
+// IsRevoked reports whether nodeID has been marked revoked by a REVOKED_BY edge in the ledger.
+func (l *Ledger) IsRevoked(nodeID string) bool {
+	if nodeID == "" {
+		return false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.revoked[nodeID]
+}
+
+// RecordLeaseRevocation appends a single-lease revocation event node and REVOKED_BY edge if
+// leaseNodeID is not already revoked or currently undergoing batch revocation in RevokeBlastRadius.
+func (l *Ledger) RecordLeaseRevocation(leaseNodeID, leaseID, reason string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.nodes[leaseNodeID]; !ok {
+		return fmt.Errorf("%w: %s", ErrNodeNotFound, leaseNodeID)
+	}
+	if l.revoked[leaseNodeID] || l.pendingRevoke[leaseNodeID] > 0 {
+		return nil
+	}
+	if leaseID == "" {
+		leaseID = l.nodes[leaseNodeID].Label
+	}
+	revNode, err := l.addNodeLocked(NodeQuery, "revoke:"+leaseID, []string{leaseNodeID}, map[string]string{
+		"action":   "lease_revocation",
+		"lease_id": leaseID,
+		"reason":   reason,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = l.addEdgeLocked(leaseNodeID, revNode.ID, EdgeRevokedBy, map[string]string{
+		"reason":   reason,
+		"lease_id": leaseID,
+	})
+	return err
 }
 
 // GetOrCreateSink returns an existing Sink node with the given label, or creates one atomically.
@@ -676,7 +720,17 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 			leaseID = leaseNode.Label
 		}
 		if revokeFn != nil {
-			if err := revokeFn(leaseID); err != nil {
+			l.mu.Lock()
+			l.pendingRevoke[leaseNode.ID]++
+			l.mu.Unlock()
+			err := revokeFn(leaseID)
+			l.mu.Lock()
+			l.pendingRevoke[leaseNode.ID]--
+			if l.pendingRevoke[leaseNode.ID] <= 0 {
+				delete(l.pendingRevoke, leaseNode.ID)
+			}
+			l.mu.Unlock()
+			if err != nil {
 				errs = append(errs, fmt.Errorf("revoke lease %s: %w", leaseID, err))
 				continue
 			}
@@ -786,8 +840,24 @@ func ImportJSON(data []byte) (*Ledger, error) {
 	return l, nil
 }
 
+func validCheckpointHead(seq uint64, headHash string) bool {
+	if seq == 0 {
+		return headHash == ""
+	}
+	if len(headHash) != sha256.Size*2 {
+		return false
+	}
+	for i := 0; i < len(headHash); i++ {
+		b := headHash[i]
+		if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 func checkpointSigningMessage(seq uint64, headHash string) []byte {
-	return []byte(fmt.Sprintf("agent-sec.ledger.checkpoint.v1\x00%d\x00%s", seq, headHash))
+	return []byte(fmt.Sprintf("agent-sec.ledger.checkpoint.v1\x00%d\x00%d:%s", seq, len(headHash), headHash))
 }
 
 // SignCheckpoint signs the ledger's current (Seq, HeadHash) state with an Ed25519 private key.
@@ -799,6 +869,10 @@ func (l *Ledger) SignCheckpoint(priv ed25519.PrivateKey) (SignedCheckpoint, erro
 	seq := l.seq
 	head := l.headHash
 	l.mu.RUnlock()
+
+	if !validCheckpointHead(seq, head) {
+		return SignedCheckpoint{}, fmt.Errorf("%w: malformed ledger head seq=%d head=%q", ErrTamperDetected, seq, head)
+	}
 
 	sig := ed25519.Sign(priv, checkpointSigningMessage(seq, head))
 	return SignedCheckpoint{
@@ -813,7 +887,7 @@ func VerifyCheckpointSignature(cp SignedCheckpoint, pub ed25519.PublicKey) error
 	if len(pub) != ed25519.PublicKeySize {
 		return fmt.Errorf("%w: invalid Ed25519 public key length", ErrTamperDetected)
 	}
-	if (cp.Seq == 0 && cp.HeadHash != "") || (cp.Seq > 0 && cp.HeadHash == "") {
+	if !validCheckpointHead(cp.Seq, cp.HeadHash) {
 		return fmt.Errorf("%w: malformed checkpoint seq=%d head=%q", ErrTamperDetected, cp.Seq, cp.HeadHash)
 	}
 	sigBytes, err := base64.RawURLEncoding.DecodeString(cp.Sig)

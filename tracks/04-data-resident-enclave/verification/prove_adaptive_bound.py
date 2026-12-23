@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Z3 SMT formal verification of Track 04 Enclave quantitative invariants.
 
-Proves four machine-checked theorems via Z3 in < 0.5s:
+Proves four machine-checked theorems via Z3 in < 2s:
   1. Universal Inductive Step of Adaptive Transcript Bound (all depths d >= 0, arities 1..32)
-  2. Concrete Depth-3 Full Symbolic Adaptive Game Tree (21 adaptive decision nodes)
+  2. Concrete Depth-2 Full Symbolic Adaptive Game Tree (7 adaptive decision nodes)
   3. Multi-Principal Sybil Global Cap Conservation (4 principals, 8 adaptive steps)
   4. Floor-Aligned Bucket Outcome Bijection over Unbounded Z (steps 1..64) + legacy counterexample
 """
@@ -77,6 +77,23 @@ def prove_depth2_symbolic_adaptive_tree() -> dict:
 
 
 def prove_sybil_global_cap_bound() -> dict:
+    # First machine-check the 1-step one-hot conservation cut:
+    # one_hot(sels) /\ (next_spent[i] == If(ok /\ sels[i], spent[i] + c, spent[i])) /\ (next_glob == If(ok, glob + c, glob))
+    #   ==> Sum(next_spent) - Sum(spent) == next_glob - glob
+    sl = z3.Solver()
+    sels_l = list(z3.Bools("sl0 sl1 sl2 sl3"))
+    ok_l = z3.Bool("ok_l")
+    c_l = z3.Real("c_l")
+    sp_l = [z3.Real(f"sp_l_{i}") for i in range(4)]
+    nsp_l = [z3.Real(f"nsp_l_{i}") for i in range(4)]
+    gl_l, ngl_l = z3.Reals("gl_l ngl_l")
+    sl.add(one_hot(sels_l))
+    for i, sel in enumerate(sels_l):
+        sl.add(nsp_l[i] == z3.If(z3.And(ok_l, sel), sp_l[i] + c_l, sp_l[i]))
+    sl.add(ngl_l == z3.If(ok_l, gl_l + c_l, gl_l))
+    sl.add(z3.Sum(nsp_l) - z3.Sum(sp_l) != ngl_l - gl_l)
+    assert sl.check() == z3.unsat, "1-step Sybil conservation cut failed!"
+
     s = z3.Solver()
     b_per = z3.Real("B_per")
     b_glob = z3.Real("B_glob")
@@ -88,19 +105,26 @@ def prove_sybil_global_cap_bound() -> dict:
         sels = list(z3.Bools(f"s0_{t} s1_{t} s2_{t} s3_{t}"))
         s.add(one_hot(sels))
         c = z3.Real(f"c_{t}")
+        p_spent = z3.Real(f"p_spent_{t}")
+        ok = z3.Bool(f"ok_{t}")
         s.add(c >= 0)
-        p_spent = z3.If(sels[0], spent[0], z3.If(sels[1], spent[1], z3.If(sels[2], spent[2], spent[3])))
-        ok = z3.And(p_spent + c <= b_per, glob + c <= b_glob)
         for idx, sel in enumerate(sels):
-            spent[idx] = z3.If(z3.And(ok, sel), spent[idx] + c, spent[idx])
-        glob = z3.If(ok, glob + c, glob)
+            s.add(z3.Implies(sel, p_spent == spent[idx]))
+        s.add(ok == z3.And(p_spent + c <= b_per, glob + c <= b_glob))
+        next_spent = [z3.Real(f"sp_{idx}_{t+1}") for idx in range(4)]
+        for idx, sel in enumerate(sels):
+            s.add(next_spent[idx] == z3.If(z3.And(ok, sel), spent[idx] + c, spent[idx]))
+        next_glob = z3.Real(f"glob_{t+1}")
+        s.add(next_glob == z3.If(ok, glob + c, glob))
+        s.add(z3.Sum(next_spent) - z3.Sum(spent) == next_glob - glob)
+        spent = next_spent
+        glob = next_glob
 
-    s.add(z3.Or(
-        z3.Sum(spent) > b_glob,
-        *[sp > b_per for sp in spent],
-        z3.Sum(spent) != glob,
-    ))
-    assert s.check() == z3.unsat, "Sybil global cap bound failed!"
+    for bad in (z3.Sum(spent) != glob, z3.Sum(spent) > b_glob, *[sp > b_per for sp in spent]):
+        s.push()
+        s.add(bad)
+        assert s.check() == z3.unsat, "Sybil global cap bound failed!"
+        s.pop()
     return {"theorem": "sybil_multi_principal_global_cap", "principals": 4, "steps": 8, "status": "UNSAT_PROVEN"}
 
 

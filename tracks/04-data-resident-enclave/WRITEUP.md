@@ -42,12 +42,12 @@ Every invariant in this section is a **deterministic property of the Go runtime*
 
 - **Invariant (Total Outcome-Set Accounting)**:
   - Validator `planQuery(q)` executes purely on `(queryStr, public Config)` *before* acquiring the record lock or reading `e.records`. Rejected queries (`ErrInvalidQuery`) consume `0` bits and never touch private records.
-  - Accepted queries reference **at most one correlation budget group** (`singleGroup`, deterministic sorted error reporting). *Why cross-group predicates are forbidden ("explaining away")*: if `age >= 21 && zip == "98101"` were permitted and split $0.5$ bits to `age` and $0.5$ bits to `zip`, an attacker knowing `zip == "98101"` externally would learn $1.0$ full bit about `age` for $0.5$ bits debited to `age`.
-  - Outcome cardinalities $|\mathcal{O}(q, \text{cfg})|$ are exact and total:
+  - Accepted queries reference **at most one correlation budget group** (`singleGroup`, deterministic sorted error reporting; `Config.FieldGroups` is canonicalized via union-find into connected components so arbitrary multi-hop chains and cycles collapse to a single shared group). *Why cross-group predicates are forbidden ("explaining away")*: if `age >= 21 && zip == "98101"` were permitted and split $0.5$ bits to `age` and $0.5$ bits to `zip`, an attacker knowing `zip == "98101"` externally would learn $1.0$ full bit about `age` for $0.5$ bits debited to `age`.
+  - Outcome cardinalities $|\mathcal{O}(q, \text{cfg})|$ are exact (`int64`), overflow-checked, and total:
     - Boolean predicates: $\mathcal{O} = \{\text{false}, \text{true}\}$, $|\mathcal{O}| = 2$, charge $= 1.0$ bit (missing or incomparable fields evaluate deterministically to `false`, including `!=`).
-    - Floor-aligned bucketing `bucket(field, step)` on $[d_0, d_1)$: reachable floor buckets are $k \in [\lfloor d_0 / \text{step} \rfloor, \lfloor \text{nextafter}(d_1, d_0) / \text{step} \rfloor]$ (fixing the unaligned-boundary off-by-one of $\lceil (d_1 - d_0)/\text{step} \rceil$), clamped at domain edges, plus `BucketNone` (`"none"`) for missing/non-numeric/`NaN` values, charging exact $\log_2(\text{bucketLabelCount}(d, \text{step}) + 1)$ bits.
-    - Saturating collection count `count(col where pred)`: returns $\min(\text{matches}, N)$ for public `MaxCollectionRows` $N$ (missing/non-table counts as `0`), $|\mathcal{O}| = N + 1$, charging $\log_2(N + 1)$ bits.
-  - Budget gates check both per-`(principal, record, group)` $\le B$ and cross-principal global `(record, group)` $\le B_{\text{global}}$ (with `NaN`/`Inf` configs hardened to safe defaults).
+    - Floor-aligned bucketing `bucket(field, step)` on $[d_0, d_1)$: reachable floor buckets are $k \in [\lfloor d_0 / \text{step} \rfloor, \lfloor \text{nextafter}(d_1, d_0) / \text{step} \rfloor]$ (fixing the unaligned-boundary off-by-one of $\lceil (d_1 - d_0)/\text{step} \rceil$), clamped at domain edges, plus `BucketNone` (`"none"`) for missing/non-numeric/`NaN` values, charging $\log_2(\text{bucketLabelCount}(d, \text{step}) + 1)$ bits.
+    - Saturating collection count `count(col where pred)`: returns $\min(\text{matches}, N)$ for public `MaxCollectionRows` $N \in [1, 2^{20}]$ (missing/non-table counts as `0`), $|\mathcal{O}| = N + 1$, charging $\log_2(N + 1)$ bits.
+  - Budget gates round non-power-of-two $\log_2|\mathcal{O}|$ and any inexact IEEE-754 `used + bits` sum **upward by 1 ULP** (`math.Nextafter(..., +Inf)`), track the exact `*big.Int` cumulative outcome-multiplicity product $\prod_j |\mathcal{O}(q_j)| \le 2^B$, and check both per-`(principal, record, group)` $\le B$ and cross-principal global `(record, group)` $\le B_{\text{global}}$ in fail-closed form (`NaN`/`Inf` configs hardened to safe defaults).
 - **Theorem (Adaptive Transcript & Operational Bayes Leakage Bound)**:
   Because charges and budget denials depend solely on public transcript prefixes (never secret record contents), by Kraft's inequality / induction on remaining capacity $2^b$, **every adaptive single- or multi-principal query strategy $\pi$ induces at most $|\mathcal{T}(\pi)| \le 2^{B_{\text{global}}}$ distinguishable observable transcripts** on a single budget group, bounding Smith's operational min-entropy leakage $\mathcal{L}_\infty(\pi) = \log_2(V(X \mid T_\pi)/V(X)) \le \log_2 |\mathcal{T}(\pi)| \le B_{\text{global}}$ bits for **every prior distribution $P(X)$**.
 - **Machine-Checked Verification**:
@@ -57,7 +57,7 @@ Every invariant in this section is a **deterministic property of the Go runtime*
      - `sybil_multi_principal_global_cap` (`UNSAT_PROVEN`, 4 colluding principals across 8 adaptive steps).
      - `floor_bucket_exact_bijection_unbounded_Z` (`UNSAT_PROVEN` over unbounded $d_0 < d_1 \in \mathbb{Z}$ for steps $1..64$, plus Z3 counterexample $d_0=1, d_1=11, \text{step}=10$ where exact count is `2` while legacy `ceil` gave `1`).
   2. **Exhaustive Game-Tree DP (`enclave/adaptive_test.go`)**:
-     - `TestAdaptiveTranscriptBound`: searches all adaptive strategies over 18 secrets (including missing-field, mistyped-field, and heterogeneous row probes) $\times$ 24 queries; verifies data-independent error/charge strings at every node and confirms max transcripts $= 2 \le 2.00$ ($B=1.0$), $3 \le 3.03$ ($B=1.6$), $5 \le 5.66$ ($B=2.5$), $8 \le 8.00$ ($B=3.0$, 84,864 nodes), and $14 \le 16.00$ ($B=4.0$, 214,560 nodes).
+     - `TestAdaptiveTranscriptBound`: searches all adaptive strategies over 18 secrets (including missing-field, mistyped-field, and heterogeneous row probes) $\times$ 24 queries with zero floating-point slack (`float64(worst) <= math.Exp2(B)`); verifies data-independent error/charge strings at every node and confirms max transcripts $= 2 \le 2.00$ ($B=1.0$), $3 \le 3.03$ ($B=1.6$), $5 \le 5.66$ ($B=2.5$), $8 \le 8.00$ ($B=3.0$), $9 \le 9.999999999999998$ ($B=\text{nextafter}(\log_2 10, 0)$), and $14 \le 16.00$ ($B=4.0$).
      - `TestAdaptiveCheckerDetectsUndercharge`: verifies the DP checker catches legacy `BucketNone` undercharging ($6 > 4$ transcripts at $B=2.0$).
      - `TestAdaptiveMultiPrincipalSybilBound`: searches joint `(principal, query)` adaptive trees across 3 colluding principals; confirms $4 \le 4.0$ ($B_{\text{global}}=2.0$) and $7 \le 8.0$ ($B_{\text{global}}=3.0$).
   3. **Property-Based Fuzzing (`enclave/fuzz_test.go`, `FuzzValidateAndEval`)**:
@@ -65,14 +65,14 @@ Every invariant in this section is a **deterministic property of the Go runtime*
 
 ### 3.2 Cryptographically Anchored Append-Only Provenance (`ledger/`)
 
-- **Invariant**: Given a pinned Ed25519 public key `pub` and trusted `SignedCheckpoint{Seq, HeadHash, Sig}` (signed over `"agent-sec.ledger.checkpoint.v1\x00<seq>\x00<head_hash>"`), `ImportVerifiedJSON` and `ImportVerifiedAdvanceJSON` accept a snapshot iff every node/edge content hash matches, `Seq 1..N` is contiguous from `GENESIS`, node/edge arrays and causal parent/endpoint sequences are strictly monotonic, `revoked` index matches `REVOKED_BY` edges, the DAG is acyclic, `EntryCount == latest.Seq`, `HeadHash == latest.HeadHash`, `latest.Seq >= trustedPrefix.Seq`, and `EntryHashAt(trustedPrefix.Seq) == trustedPrefix.HeadHash` (under standard SHA-256 collision resistance and Ed25519 EUF-CMA).
-- **Verified in**: `ledger/ledger_test.go` (`TestSignedCheckpointAndEquivalenceClassTamperClosure`, `TestEdgeDeletionTamperDetection`).
+- **Invariant**: Given a pinned Ed25519 public key `pub` and trusted `SignedCheckpoint{Seq, HeadHash, Sig}` (signed over injective length-prefixed `"agent-sec.ledger.checkpoint.v1\x00<seq>\x00<len>:<head_hash>"` with strict 64-char lowercase hex `HeadHash` validation for `Seq > 0`), `ImportVerifiedJSON` and `ImportVerifiedAdvanceJSON` accept a snapshot iff every node/edge content hash matches, `Seq 1..N` is contiguous from `GENESIS`, node/edge arrays and causal parent/endpoint sequences are strictly monotonic, `revoked` index matches `REVOKED_BY` edges, the DAG is acyclic, `EntryCount == latest.Seq`, `HeadHash == latest.HeadHash`, `latest.Seq >= trustedPrefix.Seq`, and `EntryHashAt(trustedPrefix.Seq) == trustedPrefix.HeadHash` (under standard SHA-256 collision resistance and Ed25519 EUF-CMA).
+- **Verified in**: `ledger/ledger_test.go` (`TestSignedCheckpointAndEquivalenceClassTamperClosure`, `TestCheckpointTupleInjectivityAndHexValidation`, `TestEdgeDeletionTamperDetection`).
 
 ### 3.3 RFC 9901 Key-Bound Selective Disclosure & Authenticated Sink Leases (`sdjwt/`)
 
 - **Invariant**:
-  - `VerifyPresentation` / `LeaseManager.VerifyPresentation` fails closed unless: (1) issuer Ed25519 signature over `typ: "sd+jwt"` is valid and unexpired; (2) neither `jti` nor `lease_id` is revoked; (3) `cnf.jwk` encodes a valid 32-byte Ed25519 public key; (4) every disclosed claim matches a unique salted SHA-256 digest in `_sd`; (5) a non-empty trailing Key Binding JWT (`typ: "kb+jwt"`, `alg: "EdDSA"`) verifies under `cnf.jwk`; (6) `kb.aud == expectedAud` (and `jwt.aud == expectedAud` when set); (7) `kb.nonce == expectedNonce` (and `(expectedAud, expectedNonce)` is unconsumed in `LeaseManager`) with `kb.iat` inside `DefaultMaxKBAge` (`5m`); and (8) `kb.sd_hash` matches `SDHash("<Issuer-JWT>~<Disclosures>~")` in constant time.
-  - `RedeemLease` fails closed (`ErrSinkAuthFailed` / `ErrLeaseSinkMismatch`) unless `SinkProof` carries a fresh, unconsumed Ed25519 signature under the registered `sinkPub` over `"agent-sec.sdjwt.sink-redeem.v1\x00<lease_id>\x00<sink_id>\x00<nonce>\x00<iat>"` matching `lease.TargetSink`.
+  - `VerifyPresentation` / `LeaseManager.VerifyPresentation` fails closed unless: (1) issuer Ed25519 signature over `typ: "sd+jwt"` is valid and unexpired; (2) neither `jti` nor `lease_id` is revoked (synchronizing bidirectionally between `LeaseManager.RevokeLease` and `Ledger.RevokeBlastRadius`); (3) `cnf.jwk` encodes a valid 32-byte Ed25519 public key; (4) every disclosed claim matches a unique salted SHA-256 digest in `_sd`; (5) a non-empty trailing Key Binding JWT (`typ: "kb+jwt"`, `alg: "EdDSA"`) verifies under `cnf.jwk`; (6) `kb.aud == expectedAud` (and `jwt.aud == expectedAud` when set); (7) `kb.nonce == expectedNonce` (and `(expectedAud, expectedNonce)` is unconsumed in `LeaseManager`, with expired nonces $> \text{DefaultMaxKBAge} + \text{maxClockSkew}$ pruned opportunistically) with `kb.iat` inside `DefaultMaxKBAge` (`5m`); and (8) `kb.sd_hash` matches `SDHash("<Issuer-JWT>~<Disclosures>~")` in constant time.
+  - `IssueLease` rejects expired underlying credentials and clamps `lease.ExpiresAt` to the credential's `exp`. `RedeemLease` fails closed (`ErrSinkAuthFailed` / `ErrLeaseSinkMismatch` / `ErrTokenExpired`) unless the underlying credential is unexpired and `SinkProof` carries a fresh, NUL-free, unconsumed Ed25519 signature under the registered `sinkPub` over injective length-prefixed `"agent-sec.sdjwt.sink-redeem.v1\x00<len>:<lease_id>\x00<len>:<sink_id>\x00<len>:<nonce>\x00<iat>"` matching `lease.TargetSink`.
 - **RFC 9901 Official Vector Verification (`sdjwt/sdjwt_test.go`, `TestRFC9901OfficialDigestAndSDHashVectors`)**:
   - Fetched IETF RFC 9901 directly from `rfc-editor.org` and verified byte-for-byte match on all **10** §5.1 disclosure SHA-256 digests plus the §5.2 `sd_hash` vector (`"0_Af-2B-EhLWX5ydh_w2xzwmO6iM66B_2QCEanI4fUY"`).
 
@@ -85,7 +85,7 @@ All empirical figures below are generated deterministically by `go run ./cmd/eva
 ### 4.1 Real Open-Source Dataset Provenance (`12,000` Unique Records — `120x` Prior Scale)
 
 `cmd/eval` evaluates **12,000 unique real open-source records**:
-- **`6,000` records** from `ai4privacy/open-pii-masking-500k-ai4privacy` validation split (`test.jsonl`; streamed live from `$AGENT_SEC_DATA` when set, or loaded from the deterministic embedded extract `cmd/eval/testdata/real_records_12k.jsonl.gz`, `510.2 KB`, SHA-256 `f9a88b7a78528233fbf40d049fa8536e40721118671cc6484670af351b289952`).
+- **`6,000` records** from `ai4privacy/open-pii-masking-500k-ai4privacy` validation split (`test.jsonl`; loaded by default from the deterministic SHA-256-pinned embedded extract `cmd/eval/testdata/real_records_12k.jsonl.gz`, `510.2 KB`, SHA-256 `f9a88b7a78528233fbf40d049fa8536e40721118671cc6484670af351b289952`; optional `--live-data` streams directly from `$AGENT_SEC_DATA`).
 - **`6,000` records** from `gretelai/synthetic_pii_finance_multilingual` (`Apache-2.0`, financial documents with extracted PII spans and currency amounts).
 - **Natural field missingness preserved**: across the `12,000` records, `country` appears in `12,000`, `name` in `9,764`, `income` & `transactions` in `6,684` (`5,316` naturally missing), `city` in `5,773`, `phone` in `2,320`, `email` in `2,050`, `age` & `birth_year` in `1,916` (`10,084` naturally missing), `dob` in `1,719`, `ssn` in `1,664`, `passport_number` in `1,167`, and `zip` in `386`.
 
@@ -132,10 +132,10 @@ To ensure evaluation non-circularity, `cmd/eval` includes an explicit **known-de
 
 | Operation | 100-Workflow Smoke (`426` nodes / `480` edges) p50 / p95 | 12,000-Workflow Scale (`50,406` nodes / `57,600` edges) p50 / p95 |
 | :--- | :---: | :---: |
-| `ForwardTrace(assetID)` | `12.05 µs` / `48.49 µs` | `16.23 µs` / `76.95 µs` |
-| `BackwardTrace(sinkID)` | `120.53 µs` / `666.53 µs` | `41.69 ms` / `74.02 ms` |
-| `BlastRadius(compromisedSink)` (`2,400` upstream leases) | `118.55 µs` / `314.85 µs` | `54.59 ms` / `70.72 ms` |
-| `VerifyAgainstCheckpoint(cp, pub)` (full 108k SHA-256 re-hash + DAG cycle check + Ed25519 verify) | `3.81 ms` / `5.41 ms` | `651.02 ms` / `689.26 ms` |
+| `ForwardTrace(assetID)` | `8.59 µs` / `39.15 µs` | `15.00 µs` / `53.85 µs` |
+| `BackwardTrace(sinkID)` | `190.54 µs` / `882.34 µs` | `48.76 ms` / `90.71 ms` |
+| `BlastRadius(compromisedSink)` (`2,400` upstream leases) | `118.45 µs` / `199.29 µs` | `60.65 ms` / `91.58 ms` |
+| `VerifyAgainstCheckpoint(cp, pub)` (full 108k SHA-256 re-hash + DAG cycle check + Ed25519 verify) | `3.96 ms` / `6.34 ms` | `680.82 ms` / `729.40 ms` |
 
 ---
 
@@ -164,6 +164,6 @@ go test -run=^$ -fuzz=FuzzValidateAndEval -fuzztime=15s -parallel=1 ./enclave
 PYTHONDONTWRITEBYTECODE=1 python3 verification/prove_adaptive_bound.py
 
 # 4. Run 12,000-record M3 scale evaluation & regenerate eval/results.json
-#    (uses live $AGENT_SEC_DATA when set, or embedded real extract otherwise)
+#    (uses deterministic SHA-256-pinned embedded real extract by default; pass --live-data to stream $AGENT_SEC_DATA)
 go run ./cmd/eval
 ```

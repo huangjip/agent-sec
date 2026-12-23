@@ -1,11 +1,13 @@
 package sdjwt
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -291,3 +293,263 @@ func TestAuthenticatedSinkLeaseRedemptionAndBlastRadiusRevocation(t *testing.T) 
 		t.Fatalf("VerifyIntegrity: %v", err)
 	}
 }
+
+func TestSinkProofNullByteDelimiterCollisionBlocked(t *testing.T) {
+	l := ledger.New()
+	issuer, _ := NewIssuer("enclave.local", l)
+	cred, _ := issuer.Issue("alice", map[string]any{"age_over_21": true}, time.Hour, nil)
+
+	lm := NewLeaseManager(l)
+	airlinePub, airlinePriv, _ := ed25519.GenerateKey(rand.Reader)
+	_ = lm.RegisterSink("airline.com", airlinePub)
+
+	lease, err := lm.IssueLease(cred, "airline.com", "sess_1", []string{"age_over_21"}, 10*time.Minute, 2)
+	if err != nil {
+		t.Fatalf("IssueLease: %v", err)
+	}
+	now := time.Now().UTC()
+	iat := now.Unix()
+
+	// 1. Exact re-framing collision attempt from review:
+	//    Tuple A: (leaseID + "\x00airline.com\x00evil", "airline.com", "honest", iat)
+	//    Tuple B: (leaseID, "airline.com", "evil\x00airline.com\x00honest", iat)
+	msgA := sinkProofMessage(lease.LeaseID+"\x00airline.com\x00evil", "airline.com", "honest", iat)
+	msgB := sinkProofMessage(lease.LeaseID, "airline.com", "evil\x00airline.com\x00honest", iat)
+	if bytes.Equal(msgA, msgB) {
+		t.Fatalf("sinkProofMessage tuple collision between re-framed NUL fields")
+	}
+	// Length-prefixed colon boundary probe without NUL bytes is also injective.
+	if bytes.Equal(
+		sinkProofMessage("a:1", "b", "c", iat),
+		sinkProofMessage("a", "1:b", "c", iat),
+	) {
+		t.Fatalf("sinkProofMessage collided across colon-bearing fields")
+	}
+
+	// 2. SignSinkProof rejects NUL bytes in any field.
+	for _, bad := range [][3]string{
+		{lease.LeaseID + "\x00x", "airline.com", "n1"},
+		{lease.LeaseID, "airline.com\x00x", "n1"},
+		{lease.LeaseID, "airline.com", "evil\x00airline.com\x00honest"},
+	} {
+		if _, err := SignSinkProof(airlinePriv, bad[0], bad[1], bad[2], now); !errors.Is(err, ErrSinkAuthFailed) {
+			t.Fatalf("SignSinkProof(%q, %q, %q): want ErrSinkAuthFailed, got %v", bad[0], bad[1], bad[2], err)
+		}
+	}
+
+	// 3. Even if an oracle signs msgA directly with airlinePriv (or signs msgB containing NUL),
+	//    RedeemLease rejects re-framed SinkProof with ErrSinkAuthFailed.
+	sigOverA := base64.RawURLEncoding.EncodeToString(ed25519.Sign(airlinePriv, msgA))
+	reframed := SinkProof{
+		LeaseID:       lease.LeaseID,
+		SinkID:        "airline.com",
+		VerifierNonce: "evil\x00airline.com\x00honest",
+		Iat:           iat,
+		Sig:           sigOverA,
+	}
+	if _, err := lm.RedeemLease(lease.LeaseID, reframed, now); !errors.Is(err, ErrSinkAuthFailed) {
+		t.Fatalf("re-framed SinkProof: want ErrSinkAuthFailed, got %v", err)
+	}
+	sigOverB := base64.RawURLEncoding.EncodeToString(ed25519.Sign(airlinePriv, msgB))
+	nulProof := reframed
+	nulProof.Sig = sigOverB
+	if _, err := lm.RedeemLease(lease.LeaseID, nulProof, now); !errors.Is(err, ErrSinkAuthFailed) {
+		t.Fatalf("NUL-containing SinkProof: want ErrSinkAuthFailed, got %v", err)
+	}
+}
+
+func TestBidirectionalRevocationSyncBetweenLeaseManagerAndLedger(t *testing.T) {
+	cpPub, cpPriv, _ := ed25519.GenerateKey(rand.Reader)
+	l := ledger.New()
+	issuer, _ := NewIssuer("enclave.local", l)
+	cred, _ := issuer.Issue("alice", map[string]any{"age_over_21": true, "country_us": true}, time.Hour, nil)
+
+	lm := NewLeaseManager(l)
+	airPub, airPriv, _ := ed25519.GenerateKey(rand.Reader)
+	hotelPub, hotelPriv, _ := ed25519.GenerateKey(rand.Reader)
+	_ = lm.RegisterSink("airline.com", airPub)
+	_ = lm.RegisterSink("hotel.com", hotelPub)
+	now := time.Now().UTC()
+
+	// Direction (A): Ledger.RevokeBlastRadius(..., nil) called directly without LeaseManager callback
+	// must immediately block LeaseManager.RedeemLease, IsRevoked, GetLease, and VerifyPresentation.
+	leaseA, err := lm.IssueLease(cred, "airline.com", "sess_A", []string{"age_over_21"}, 15*time.Minute, 3)
+	if err != nil {
+		t.Fatalf("IssueLease A: %v", err)
+	}
+	proofA1, _ := SignSinkProof(airPriv, leaseA.LeaseID, "airline.com", "nonce_A1", now)
+	presA1, err := lm.RedeemLease(leaseA.LeaseID, proofA1, now)
+	if err != nil {
+		t.Fatalf("RedeemLease A1: %v", err)
+	}
+	if _, err := l.RevokeBlastRadius("airline.com", "ledger-only blast radius", nil); err != nil {
+		t.Fatalf("RevokeBlastRadius(nil callback): %v", err)
+	}
+	if !l.IsRevoked(leaseA.LedgerNodeID) || !lm.IsRevoked(leaseA.LeaseID) {
+		t.Fatalf("Direction A: expected both ledger and LeaseManager to report leaseA revoked")
+	}
+	if snapLease, ok := lm.GetLease(leaseA.LeaseID); !ok || !snapLease.Revoked {
+		t.Fatalf("Direction A: GetLease must reflect ledger revocation, got %+v", snapLease)
+	}
+	proofA2, _ := SignSinkProof(airPriv, leaseA.LeaseID, "airline.com", "nonce_A2", now.Add(time.Second))
+	if _, err := lm.RedeemLease(leaseA.LeaseID, proofA2, now.Add(time.Second)); !errors.Is(err, ErrLeaseRevoked) {
+		t.Fatalf("Direction A: RedeemLease after ledger-only RevokeBlastRadius: want ErrLeaseRevoked, got %v", err)
+	}
+	if _, err := lm.VerifyPresentation(presA1, issuer.PubKey, "airline.com", "nonce_A1", now.Add(time.Second)); !errors.Is(err, ErrTokenRevoked) {
+		t.Fatalf("Direction A: VerifyPresentation after ledger-only RevokeBlastRadius: want ErrTokenRevoked, got %v", err)
+	}
+
+	// Direction (B): LeaseManager.RevokeLease called directly must append REVOKED_BY to Ledger
+	// so BlastRadius, IsRevoked, and signed snapshots reflect the revocation.
+	leaseB, err := lm.IssueLease(cred, "hotel.com", "sess_B", []string{"country_us"}, 15*time.Minute, 3)
+	if err != nil {
+		t.Fatalf("IssueLease B: %v", err)
+	}
+	proofB1, _ := SignSinkProof(hotelPriv, leaseB.LeaseID, "hotel.com", "nonce_B1", now)
+	presB1, err := lm.RedeemLease(leaseB.LeaseID, proofB1, now)
+	if err != nil {
+		t.Fatalf("RedeemLease B1: %v", err)
+	}
+	if err := lm.RevokeLease(leaseB.LeaseID, "direct LeaseManager revocation"); err != nil {
+		t.Fatalf("RevokeLease B: %v", err)
+	}
+	entriesAfterRevoke := l.EntryCount()
+	// Second RevokeLease call must be idempotent on the ledger.
+	if err := lm.RevokeLease(leaseB.LeaseID, "duplicate"); err != nil || l.EntryCount() != entriesAfterRevoke {
+		t.Fatalf("idempotent RevokeLease mutated ledger entries or erred: %v", err)
+	}
+	if !l.IsRevoked(leaseB.LedgerNodeID) {
+		t.Fatalf("Direction B: expected l.IsRevoked(leaseB.LedgerNodeID) == true after lm.RevokeLease")
+	}
+	brHotel := l.BlastRadius("hotel.com")
+	if len(brHotel.ActiveLeases) != 0 || len(brHotel.RevokedLeases) != 1 {
+		t.Fatalf("Direction B: BlastRadius active=%d revoked=%d, want 0 and 1",
+			len(brHotel.ActiveLeases), len(brHotel.RevokedLeases))
+	}
+	if _, err := lm.VerifyPresentation(presB1, issuer.PubKey, "hotel.com", "nonce_B1", now.Add(time.Second)); !errors.Is(err, ErrTokenRevoked) {
+		t.Fatalf("Direction B: VerifyPresentation want ErrTokenRevoked, got %v", err)
+	}
+	cp, err := l.SignCheckpoint(cpPriv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint: %v", err)
+	}
+	raw, err := l.ExportJSON()
+	if err != nil {
+		t.Fatalf("ExportJSON: %v", err)
+	}
+	imported, err := ledger.ImportVerifiedJSON(raw, cp, cpPub)
+	if err != nil || !imported.IsRevoked(leaseB.LedgerNodeID) {
+		t.Fatalf("Direction B: ImportVerifiedJSON did not preserve REVOKED_BY edge: err=%v", err)
+	}
+}
+
+func TestLeaseEnforcesUnderlyingCredentialExpiry(t *testing.T) {
+	l := ledger.New()
+	issuer, _ := NewIssuer("enclave.local", l)
+	lm := NewLeaseManager(l)
+	sinkPub, sinkPriv, _ := ed25519.GenerateKey(rand.Reader)
+	_ = lm.RegisterSink("airline.com", sinkPub)
+
+	// Issue a short-lived credential (TTL 10s), then request a 1-hour lease.
+	cred, err := issuer.Issue("alice", map[string]any{"age_over_21": true}, 10*time.Second, nil)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	credExpTime := time.Unix(cred.exp, 0).UTC()
+
+	lease, err := lm.IssueLease(cred, "airline.com", "sess_exp", []string{"age_over_21"}, time.Hour, 3)
+	if err != nil {
+		t.Fatalf("IssueLease: %v", err)
+	}
+	if lease.ExpiresAt.After(credExpTime) {
+		t.Fatalf("lease.ExpiresAt (%v) exceeded underlying credential expiry (%v)", lease.ExpiresAt, credExpTime)
+	}
+
+	// Attempt redemption at credExpTime + 1s: must fail with ErrTokenExpired BEFORE
+	// incrementing Uses, consuming the sink nonce, or writing DISCLOSED_TO to the ledger.
+	edgesBefore := l.EdgeCount()
+	expiredNow := credExpTime.Add(time.Second)
+	proof, err := SignSinkProof(sinkPriv, lease.LeaseID, "airline.com", "nonce_after_cred_exp", expiredNow)
+	if err != nil {
+		t.Fatalf("SignSinkProof: %v", err)
+	}
+	if _, err := lm.RedeemLease(lease.LeaseID, proof, expiredNow); !errors.Is(err, ErrTokenExpired) {
+		t.Fatalf("RedeemLease after cred.exp: want ErrTokenExpired, got %v", err)
+	}
+	snap, _ := lm.GetLease(lease.LeaseID)
+	if snap.Uses != 0 {
+		t.Fatalf("expired credential redemption incremented lease.Uses to %d", snap.Uses)
+	}
+	if l.EdgeCount() != edgesBefore {
+		t.Fatalf("expired credential redemption wrote ledger edge (%d -> %d)", edgesBefore, l.EdgeCount())
+	}
+	if len(lm.usedRedeemNonces) != 0 {
+		t.Fatalf("expired credential redemption consumed sink nonce")
+	}
+
+	// Already-expired credential must be rejected by IssueLease directly.
+	expiredCred, _ := issuer.Issue("bob", map[string]any{"age_over_21": true}, time.Second, nil)
+	expiredCred.exp = time.Now().UTC().Add(-time.Second).Unix()
+	if _, err := lm.IssueLease(expiredCred, "airline.com", "sess_exp2", []string{"age_over_21"}, time.Minute, 1); !errors.Is(err, ErrTokenExpired) {
+		t.Fatalf("IssueLease on already-expired credential: want ErrTokenExpired, got %v", err)
+	}
+}
+
+func TestLeaseManagerEvictsExpiredNonces(t *testing.T) {
+	l := ledger.New()
+	issuer, _ := NewIssuer("enclave.local", l)
+	cred, _ := issuer.Issue("alice", map[string]any{"age_over_21": true}, 2*time.Hour, nil)
+	lm := NewLeaseManager(l)
+	sinkPub, sinkPriv, _ := ed25519.GenerateKey(rand.Reader)
+	_ = lm.RegisterSink("airline.com", sinkPub)
+
+	lease, err := lm.IssueLease(cred, "airline.com", "sess_evict", []string{"age_over_21"}, time.Hour, 20)
+	if err != nil {
+		t.Fatalf("IssueLease: %v", err)
+	}
+
+	t0 := time.Now().UTC()
+	var firstProof SinkProof
+	var firstPres string
+	for i := 0; i < 8; i++ {
+		nonce := fmt.Sprintf("evict_nonce_%d", i)
+		p, _ := SignSinkProof(sinkPriv, lease.LeaseID, "airline.com", nonce, t0)
+		pres, err := lm.RedeemLease(lease.LeaseID, p, t0)
+		if err != nil {
+			t.Fatalf("RedeemLease %d: %v", i, err)
+		}
+		if _, err := lm.VerifyPresentation(pres, issuer.PubKey, "airline.com", nonce, t0); err != nil {
+			t.Fatalf("VerifyPresentation %d: %v", i, err)
+		}
+		if i == 0 {
+			firstProof, firstPres = p, pres
+		}
+	}
+	if len(lm.usedRedeemNonces) != 8 || len(lm.usedVerifyNonces) != 8 {
+		t.Fatalf("expected 8 tracked nonces before expiry, got redeem=%d verify=%d",
+			len(lm.usedRedeemNonces), len(lm.usedVerifyNonces))
+	}
+
+	// Advance past DefaultMaxKBAge + maxClockSkew + 2s: next operation opportunistically prunes all 8 stale nonces,
+	// while replays of firstProof / firstPres remain rejected by iat freshness.
+	tLater := t0.Add(DefaultMaxKBAge + maxClockSkew + 2*time.Second)
+	freshProof, _ := SignSinkProof(sinkPriv, lease.LeaseID, "airline.com", "fresh_nonce", tLater)
+	freshPres, err := lm.RedeemLease(lease.LeaseID, freshProof, tLater)
+	if err != nil {
+		t.Fatalf("RedeemLease fresh: %v", err)
+	}
+	if _, err := lm.VerifyPresentation(freshPres, issuer.PubKey, "airline.com", "fresh_nonce", tLater); err != nil {
+		t.Fatalf("VerifyPresentation fresh: %v", err)
+	}
+	if len(lm.usedRedeemNonces) != 1 || len(lm.usedVerifyNonces) != 1 {
+		t.Fatalf("expected expired nonces to be evicted (want 1 each), got redeem=%d verify=%d",
+			len(lm.usedRedeemNonces), len(lm.usedVerifyNonces))
+	}
+	if _, err := lm.RedeemLease(lease.LeaseID, firstProof, tLater); !errors.Is(err, ErrSinkAuthFailed) {
+		t.Fatalf("stale SinkProof after eviction must still fail iat check: %v", err)
+	}
+	if _, err := lm.VerifyPresentation(firstPres, issuer.PubKey, "airline.com", "evict_nonce_0", tLater); !errors.Is(err, ErrInvalidNonce) {
+		t.Fatalf("stale KB-JWT after eviction must still fail iat check: %v", err)
+	}
+}
+

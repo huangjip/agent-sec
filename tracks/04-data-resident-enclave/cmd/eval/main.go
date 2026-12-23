@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"math"
@@ -278,7 +279,7 @@ func (fr fixtureRecord) toEnclaveMap() map[string]any {
 	return m
 }
 
-func loadRealRecords() ([]fixtureRecord, DatasetProvenanceReport) {
+func loadRealRecords(liveData bool) ([]fixtureRecord, DatasetProvenanceReport) {
 	sha := sha256.Sum256(embeddedRealRecordsGZ)
 	shaHex := hex.EncodeToString(sha[:])
 
@@ -309,29 +310,37 @@ func loadRealRecords() ([]fixtureRecord, DatasetProvenanceReport) {
 	sourceMode := "embedded_real_extract_ai4privacy_500k_and_gretel_pii_finance"
 	records := embedded
 
-	// If $AGENT_SEC_DATA is configured and points to raw ai4privacy_500k validation JSONL,
-	// stream 6,000 live records directly from $AGENT_SEC_DATA and interleave with the 6,000
-	// real Gretel finance records.
-	if dataDir := strings.TrimSpace(os.Getenv("AGENT_SEC_DATA")); dataDir != "" {
-		liveA4PPath := filepath.Join(dataDir, "ai4privacy_500k", "data", "validation", "test.jsonl")
-		if liveA4P, err := streamLiveAI4Privacy(liveA4PPath, 6000); err == nil && len(liveA4P) == 6000 {
-			var gretelOnly []fixtureRecord
-			for _, r := range embedded {
-				if r.Dataset == "gretel_pii_finance" {
-					gretelOnly = append(gretelOnly, r)
+	// By default, always load the SHA-256-pinned embedded extract so results match WRITEUP.md
+	// deterministically regardless of whether $AGENT_SEC_DATA is exported in the environment.
+	// When --live-data is explicitly passed, stream 6,000 live records from $AGENT_SEC_DATA.
+	if liveData {
+		if dataDir := strings.TrimSpace(os.Getenv("AGENT_SEC_DATA")); dataDir != "" {
+			candidates := []string{
+				filepath.Join(dataDir, "ai4privacy_500k", "data", "validation", "test.jsonl"),
+				filepath.Join(dataDir, "raw", "ai4privacy_500k", "data", "validation", "test.jsonl"),
+			}
+			for _, liveA4PPath := range candidates {
+				if liveA4P, err := streamLiveAI4Privacy(liveA4PPath, 6000); err == nil && len(liveA4P) == 6000 {
+					var gretelOnly []fixtureRecord
+					for _, r := range embedded {
+						if r.Dataset == "gretel_pii_finance" {
+							gretelOnly = append(gretelOnly, r)
+						}
+					}
+					merged := make([]fixtureRecord, 0, len(gretelOnly)+len(liveA4P))
+					for i := 0; i < max(len(gretelOnly), len(liveA4P)); i++ {
+						if i < len(gretelOnly) {
+							merged = append(merged, gretelOnly[i])
+						}
+						if i < len(liveA4P) {
+							merged = append(merged, liveA4P[i])
+						}
+					}
+					records = merged
+					sourceMode = "agent_sec_data_live_ai4privacy_500k_plus_gretel_pii_finance"
+					break
 				}
 			}
-			merged := make([]fixtureRecord, 0, len(gretelOnly)+len(liveA4P))
-			for i := 0; i < max(len(gretelOnly), len(liveA4P)); i++ {
-				if i < len(gretelOnly) {
-					merged = append(merged, gretelOnly[i])
-				}
-				if i < len(liveA4P) {
-					merged = append(merged, liveA4P[i])
-				}
-			}
-			records = merged
-			sourceMode = "agent_sec_data_live_ai4privacy_500k_plus_gretel_pii_finance"
 		}
 	}
 
@@ -2044,7 +2053,10 @@ func runLegacy100TamperTrials() (detected, edgeDelTrials, edgeDelDetected int) {
 }
 
 func main() {
-	records, prov := loadRealRecords()
+	liveData := flag.Bool("live-data", false, "stream live ai4privacy_500k records from $AGENT_SEC_DATA instead of deterministic embedded extract")
+	flag.Parse()
+
+	records, prov := loadRealRecords(*liveData)
 	if len(records) < 10000 {
 		fatal(fmt.Errorf("expected >= 10,000 real records, got %d", len(records)))
 	}

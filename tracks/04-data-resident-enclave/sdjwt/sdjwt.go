@@ -466,11 +466,18 @@ func (c *Credential) PresentForLease(
 	if err != nil {
 		return "", "", err
 	}
+	nowUTC := now.UTC()
+	if c.exp <= 0 || nowUTC.Unix() >= c.exp {
+		return "", "", ErrTokenExpired
+	}
 	exp := c.exp
 	if leaseExp := leaseExpiresAt.UTC().Unix(); leaseExp > 0 && leaseExp < exp {
 		exp = leaseExp
 	}
-	jwtStr, err := c.issuer.signSDJWT(c.subject, c.HolderPub, targetSink, digests, now.UTC(), exp, jti, leaseID)
+	if nowUTC.Unix() >= exp {
+		return "", "", ErrLeaseExpired
+	}
+	jwtStr, err := c.issuer.signSDJWT(c.subject, c.HolderPub, targetSink, digests, nowUTC, exp, jti, leaseID)
 	if err != nil {
 		return "", "", err
 	}
@@ -697,8 +704,23 @@ type SinkProof struct {
 	Sig           string `json:"sig"`
 }
 
+func hasNullByte(ss ...string) bool {
+	for _, s := range ss {
+		if strings.IndexByte(s, 0) >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func sinkProofMessage(leaseID, sinkID, verifierNonce string, iat int64) []byte {
-	return []byte(fmt.Sprintf("agent-sec.sdjwt.sink-redeem.v1\x00%s\x00%s\x00%s\x00%d", leaseID, sinkID, verifierNonce, iat))
+	return []byte(fmt.Sprintf(
+		"agent-sec.sdjwt.sink-redeem.v1\x00%d:%s\x00%d:%s\x00%d:%s\x00%d",
+		len(leaseID), leaseID,
+		len(sinkID), sinkID,
+		len(verifierNonce), verifierNonce,
+		iat,
+	))
 }
 
 // SignSinkProof signs a lease-redemption request with the sink's Ed25519 private key.
@@ -706,7 +728,7 @@ func SignSinkProof(sinkPriv ed25519.PrivateKey, leaseID, sinkID, verifierNonce s
 	if len(sinkPriv) != ed25519.PrivateKeySize {
 		return SinkProof{}, ErrSinkAuthFailed
 	}
-	if leaseID == "" || sinkID == "" || verifierNonce == "" {
+	if leaseID == "" || sinkID == "" || verifierNonce == "" || hasNullByte(leaseID, sinkID, verifierNonce) {
 		return SinkProof{}, ErrSinkAuthFailed
 	}
 	iat := now.UTC().Unix()
@@ -740,15 +762,18 @@ type Lease struct {
 
 type nonceKey struct{ aud, nonce string }
 
+const nonceRetentionSecs = int64((DefaultMaxKBAge + maxClockSkew) / time.Second)
+
 // LeaseManager issues, authenticates, redeems, verifies, and revokes capability leases.
 type LeaseManager struct {
-	mu               sync.Mutex
-	ledger           *ledger.Ledger
-	leases           map[string]*Lease
-	jtiToLease       map[string]string
-	sinkKeys         map[string]ed25519.PublicKey
-	usedRedeemNonces map[nonceKey]bool
-	usedVerifyNonces map[nonceKey]bool
+	mu                 sync.Mutex
+	ledger             *ledger.Ledger
+	leases             map[string]*Lease
+	jtiToLease         map[string]string
+	sinkKeys           map[string]ed25519.PublicKey
+	usedRedeemNonces   map[nonceKey]int64
+	usedVerifyNonces   map[nonceKey]int64
+	lastNoncePruneUnix int64
 }
 
 // NewLeaseManager creates a LeaseManager backed by the provenance ledger.
@@ -758,15 +783,44 @@ func NewLeaseManager(l *ledger.Ledger) *LeaseManager {
 		leases:           make(map[string]*Lease),
 		jtiToLease:       make(map[string]string),
 		sinkKeys:         make(map[string]ed25519.PublicKey),
-		usedRedeemNonces: make(map[nonceKey]bool),
-		usedVerifyNonces: make(map[nonceKey]bool),
+		usedRedeemNonces: make(map[nonceKey]int64),
+		usedVerifyNonces: make(map[nonceKey]int64),
 	}
+}
+
+func (lm *LeaseManager) pruneExpiredNoncesLocked(nowUnix int64) {
+	if nowUnix == lm.lastNoncePruneUnix {
+		return
+	}
+	lm.lastNoncePruneUnix = nowUnix
+	for k, ts := range lm.usedRedeemNonces {
+		if nowUnix-ts > nonceRetentionSecs {
+			delete(lm.usedRedeemNonces, k)
+		}
+	}
+	for k, ts := range lm.usedVerifyNonces {
+		if nowUnix-ts > nonceRetentionSecs {
+			delete(lm.usedVerifyNonces, k)
+		}
+	}
+}
+
+func nonceActiveLocked(m map[nonceKey]int64, nk nonceKey, nowUnix int64) bool {
+	ts, exists := m[nk]
+	if !exists {
+		return false
+	}
+	if nowUnix-ts > nonceRetentionSecs {
+		delete(m, nk)
+		return false
+	}
+	return true
 }
 
 // RegisterSink pins an external sink's Ed25519 public key for authenticated lease redemption.
 func (lm *LeaseManager) RegisterSink(sinkID string, sinkPub ed25519.PublicKey) error {
-	if sinkID == "" {
-		return errors.New("sdjwt: sinkID must be non-empty")
+	if sinkID == "" || hasNullByte(sinkID) {
+		return errors.New("sdjwt: sinkID must be non-empty without NUL bytes")
 	}
 	if len(sinkPub) != ed25519.PublicKeySize {
 		return errors.New("sdjwt: invalid sink Ed25519 public key length")
@@ -811,8 +865,8 @@ func (lm *LeaseManager) IssueLeaseWithHolder(
 	if cred == nil {
 		return nil, errors.New("sdjwt: credential is nil")
 	}
-	if targetSink == "" {
-		return nil, errors.New("sdjwt: targetSink must be non-empty")
+	if targetSink == "" || hasNullByte(targetSink) {
+		return nil, errors.New("sdjwt: targetSink must be non-empty without NUL bytes")
 	}
 	if cred.Audience != "" && cred.Audience != targetSink {
 		return nil, ErrAudienceMismatch
@@ -826,6 +880,16 @@ func (lm *LeaseManager) IssueLeaseWithHolder(
 	if maxUses <= 0 {
 		return nil, errors.New("sdjwt: maxUses must be positive")
 	}
+	now := time.Now().UTC()
+	if cred.exp <= 0 || now.Unix() >= cred.exp {
+		return nil, ErrTokenExpired
+	}
+	credExpTime := time.Unix(cred.exp, 0).UTC()
+	expiresAt := now.Add(ttl)
+	if expiresAt.After(credExpTime) {
+		expiresAt = credExpTime
+	}
+
 	priv := holderPriv
 	if len(priv) == 0 {
 		priv = cred.holderPriv
@@ -860,7 +924,7 @@ func (lm *LeaseManager) IssueLeaseWithHolder(
 		TargetSink:       targetSink,
 		SessionID:        sessionID,
 		AllowedClaims:    slices.Clone(allowedClaims),
-		ExpiresAt:        time.Now().UTC().Add(ttl),
+		ExpiresAt:        expiresAt,
 		MaxUses:          maxUses,
 		CredentialNodeID: cred.LedgerNodeID,
 		cred:             cred,
@@ -897,8 +961,16 @@ func bytesEqual(a, b []byte) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare(a, b) == 1
 }
 
+func (lm *LeaseManager) isLeaseRevokedLocked(l *Lease) bool {
+	if l.Revoked {
+		return true
+	}
+	return lm.ledger != nil && l.LedgerNodeID != "" && lm.ledger.IsRevoked(l.LedgerNodeID)
+}
+
 func (lm *LeaseManager) verifySinkProofLocked(leaseID string, proof SinkProof, now time.Time) error {
-	if proof.LeaseID != leaseID || proof.SinkID == "" || proof.VerifierNonce == "" {
+	if leaseID == "" || proof.LeaseID != leaseID || proof.SinkID == "" || proof.VerifierNonce == "" ||
+		hasNullByte(proof.LeaseID, proof.SinkID, proof.VerifierNonce) {
 		return ErrSinkAuthFailed
 	}
 	sinkPub, ok := lm.sinkKeys[proof.SinkID]
@@ -916,7 +988,8 @@ func (lm *LeaseManager) verifySinkProofLocked(leaseID string, proof SinkProof, n
 	if !ed25519.Verify(sinkPub, sinkProofMessage(proof.LeaseID, proof.SinkID, proof.VerifierNonce, proof.Iat), sigBytes) {
 		return ErrSinkAuthFailed
 	}
-	if lm.usedRedeemNonces[nonceKey{proof.SinkID, proof.VerifierNonce}] {
+	lm.pruneExpiredNoncesLocked(nowUnix)
+	if nonceActiveLocked(lm.usedRedeemNonces, nonceKey{proof.SinkID, proof.VerifierNonce}, nowUnix) {
 		return ErrSinkAuthFailed
 	}
 	return nil
@@ -939,10 +1012,18 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 	if lease.TargetSink != proof.SinkID {
 		return "", fmt.Errorf("%w: expected %q, got %q", ErrLeaseSinkMismatch, lease.TargetSink, proof.SinkID)
 	}
-	if lease.Revoked {
-		return "", fmt.Errorf("%w: %s (%s)", ErrLeaseRevoked, leaseID, lease.RevokedReason)
+	if lm.isLeaseRevokedLocked(lease) {
+		reason := lease.RevokedReason
+		if reason == "" {
+			reason = "ledger blast-radius revocation"
+		}
+		return "", fmt.Errorf("%w: %s (%s)", ErrLeaseRevoked, leaseID, reason)
 	}
-	if !now.UTC().Before(lease.ExpiresAt) {
+	nowUTC := now.UTC()
+	if lease.cred == nil || lease.cred.exp <= 0 || nowUTC.Unix() >= lease.cred.exp {
+		return "", ErrTokenExpired
+	}
+	if !nowUTC.Before(lease.ExpiresAt) {
 		return "", fmt.Errorf("%w: %s", ErrLeaseExpired, leaseID)
 	}
 	if lease.Uses >= lease.MaxUses {
@@ -955,13 +1036,13 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 		proof.VerifierNonce,
 		lease.AllowedClaims,
 		lease.holderPriv,
-		now,
+		nowUTC,
 		lease.ExpiresAt,
 	)
 	if err != nil {
 		return "", err
 	}
-	lm.usedRedeemNonces[nonceKey{proof.SinkID, proof.VerifierNonce}] = true
+	lm.usedRedeemNonces[nonceKey{proof.SinkID, proof.VerifierNonce}] = nowUTC.Unix()
 	lease.Uses++
 	lm.jtiToLease[jti] = lease.LeaseID
 
@@ -985,7 +1066,7 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 }
 
 // RevokeLease immediately invalidates a lease so future redemptions and already-issued
-// lease presentations fail revocation checks.
+// lease presentations fail revocation checks, and records REVOKED_BY in the backing ledger.
 func (lm *LeaseManager) RevokeLease(leaseID, reason string) error {
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
@@ -996,6 +1077,11 @@ func (lm *LeaseManager) RevokeLease(leaseID, reason string) error {
 	}
 	lease.Revoked = true
 	lease.RevokedReason = reason
+	if lm.ledger != nil && lease.LedgerNodeID != "" && !lm.ledger.IsRevoked(lease.LedgerNodeID) {
+		if err := lm.ledger.RecordLeaseRevocation(lease.LedgerNodeID, lease.LeaseID, reason); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -1005,14 +1091,14 @@ func (lm *LeaseManager) IsRevoked(jtiOrLeaseID string) bool {
 	defer lm.mu.Unlock()
 
 	if lease, ok := lm.leases[jtiOrLeaseID]; ok {
-		return lease.Revoked
+		return lm.isLeaseRevokedLocked(lease)
 	}
 	if leaseID, ok := lm.jtiToLease[jtiOrLeaseID]; ok {
 		if lease, exists := lm.leases[leaseID]; exists {
-			return lease.Revoked
+			return lm.isLeaseRevokedLocked(lease)
 		}
 	}
-	return false
+	return lm.ledger != nil && lm.ledger.IsRevoked(jtiOrLeaseID)
 }
 
 // VerifyPresentation verifies an SD-JWT+KB presentation against issuerPubKey, expectedAud,
@@ -1029,11 +1115,13 @@ func (lm *LeaseManager) VerifyPresentation(
 	}
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
+	nowUnix := now.UTC().Unix()
+	lm.pruneExpiredNoncesLocked(nowUnix)
 	nk := nonceKey{expectedAud, expectedNonce}
-	if lm.usedVerifyNonces[nk] {
+	if nonceActiveLocked(lm.usedVerifyNonces, nk, nowUnix) {
 		return VerifiedPresentation{}, ErrInvalidNonce
 	}
-	lm.usedVerifyNonces[nk] = true
+	lm.usedVerifyNonces[nk] = nowUnix
 	return vp, nil
 }
 
@@ -1050,6 +1138,9 @@ func (lm *LeaseManager) GetLease(leaseID string) (*Lease, bool) {
 
 func (lm *LeaseManager) cloneLeaseLocked(l *Lease) *Lease {
 	c := *l
+	if lm.isLeaseRevokedLocked(l) {
+		c.Revoked = true
+	}
 	c.AllowedClaims = slices.Clone(l.AllowedClaims)
 	c.cred = nil
 	c.holderPriv = nil

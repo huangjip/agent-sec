@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"maps"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,14 +39,18 @@ var (
 
 var defaultFieldDomain = [2]float64{0, 1e6}
 
-const maxQueryLen = 4096
+const (
+	maxQueryLen       = 4096
+	maxCollectionRows = 1 << 20
+)
 
 // Config controls enclave privacy and query-budget enforcement.
 //
 // Charging rule: every accepted query has an outcome set O fixed by the query text and this
-// public Config alone (never by record contents), and costs exactly log2|O| bits, charged
-// before evaluation to the single budget group the query references. Denials and validation
-// errors are functions of (query text, Config, prior charges) only, so they reveal nothing.
+// public Config alone (never by record contents), and costs log2|O| bits (rounded upward by
+// 1 ULP when |O| is not a power of two), charged before evaluation to the single budget group
+// the query references. Denials and validation errors are functions of (query text, Config,
+// prior charges) only, so they reveal nothing.
 type Config struct {
 	// MaxEntropyBitsPerField caps cumulative bits released per (principal, record, budget group).
 	// Default: 3.0 bits.
@@ -64,7 +69,7 @@ type Config struct {
 	// only one group; see WRITEUP for the cross-group "explaining away" counterexample.
 	FieldGroups map[string]string
 	// MaxCollectionRows is the public saturation cap of count(): results are min(count, cap),
-	// so count has cap+1 outcomes. Default: 3 (2 bits).
+	// so count has cap+1 outcomes. Default: 3 (2 bits), clamped to [1, 1<<20].
 	MaxCollectionRows int
 }
 
@@ -86,14 +91,73 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxCollectionRows <= 0 {
 		c.MaxCollectionRows = 3
+	} else if c.MaxCollectionRows > maxCollectionRows {
+		c.MaxCollectionRows = maxCollectionRows
 	}
 	if c.FieldDomains != nil {
 		c.FieldDomains = maps.Clone(c.FieldDomains)
 	}
-	if c.FieldGroups != nil {
-		c.FieldGroups = maps.Clone(c.FieldGroups)
-	}
+	c.FieldGroups = canonicalizeFieldGroups(c.FieldGroups)
 	return c
+}
+
+// canonicalizeFieldGroups collapses arbitrary chains, trees, and cycles in FieldGroups into
+// connected components via union-find so every correlated member maps to one canonical group name.
+func canonicalizeFieldGroups(raw map[string]string) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	parent := make(map[string]string, len(raw)*2)
+	next := make(map[string]string, len(raw))
+	ensure := func(x string) {
+		if _, ok := parent[x]; !ok {
+			parent[x] = x
+		}
+	}
+	find := func(x string) string {
+		for parent[x] != x {
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		}
+		return x
+	}
+	for k, v := range raw {
+		if k == "" || v == "" {
+			continue
+		}
+		ensure(k)
+		ensure(v)
+		if k != v {
+			next[k] = v
+		}
+		rk, rv := find(k), find(v)
+		if rk != rv {
+			parent[rk] = rv
+		}
+	}
+	if len(parent) == 0 {
+		return nil
+	}
+	comps := make(map[string][]string)
+	for node := range parent {
+		r := find(node)
+		comps[r] = append(comps[r], node)
+	}
+	out := make(map[string]string, len(parent))
+	for _, members := range comps {
+		slices.Sort(members)
+		rep := members[0]
+		for _, m := range members {
+			if _, hasOut := next[m]; !hasOut {
+				rep = m
+				break
+			}
+		}
+		for _, m := range members {
+			out[m] = rep
+		}
+	}
+	return out
 }
 
 // QueryResult is the minimal typed answer returned to an agent, never raw personal data.
@@ -121,15 +185,18 @@ type Enclave struct {
 	records map[string]*storedRecord
 	// budgetUsed maps (principal, record, group) -> cumulative bits; principal "" is the global total.
 	budgetUsed map[budgetKey]float64
+	// outcomeProd maps (principal, record, group) -> exact cumulative outcome-multiplicity product.
+	outcomeProd map[budgetKey]*big.Int
 }
 
 // New creates a Data-Resident Compute Enclave backed by the given provenance ledger.
 func New(l *ledger.Ledger, cfg Config) *Enclave {
 	return &Enclave{
-		cfg:        cfg.withDefaults(),
-		ledger:     l,
-		records:    make(map[string]*storedRecord),
-		budgetUsed: make(map[budgetKey]float64),
+		cfg:         cfg.withDefaults(),
+		ledger:      l,
+		records:     make(map[string]*storedRecord),
+		budgetUsed:  make(map[budgetKey]float64),
+		outcomeProd: make(map[budgetKey]*big.Int),
 	}
 }
 
@@ -212,11 +279,20 @@ func (e *Enclave) group(field string) string {
 type queryPlan struct {
 	typ      ResultType
 	group    string
-	outcomes int
+	outcomes int64
 	eval     func(fields map[string]any) any
 }
 
-func (p queryPlan) bits() float64 { return math.Log2(float64(p.outcomes)) }
+func (p queryPlan) bits() float64 {
+	if p.outcomes <= 0 {
+		return math.NaN()
+	}
+	b := math.Log2(float64(p.outcomes))
+	if (p.outcomes & (p.outcomes - 1)) != 0 {
+		b = math.Nextafter(b, math.Inf(1))
+	}
+	return b
+}
 
 // Query parses, AST-validates, budget-checks, and executes a pushdown query on recordID on
 // behalf of principal (authenticated by the caller). Supported forms:
@@ -243,12 +319,10 @@ func (e *Enclave) Query(principal, recordID, queryStr string) (QueryResult, erro
 		return QueryResult{}, fmt.Errorf("%w: %s", ErrRecordNotFound, recordID)
 	}
 	bits := plan.bits()
-	if err := e.checkBudgetLocked(principal, recordID, plan.group, bits); err != nil {
+	if err := e.debitBudgetLocked(principal, recordID, plan.group, plan.outcomes, bits); err != nil {
 		return QueryResult{}, err
 	}
 	val := plan.eval(rec.fields)
-	e.budgetUsed[budgetKey{principal, recordID, plan.group}] += bits
-	e.budgetUsed[budgetKey{"", recordID, plan.group}] += bits
 
 	qNodeID, err := e.recordQueryLocked(rec, principal, q, plan.typ, bits)
 	if err != nil {
@@ -350,7 +424,7 @@ func (e *Enclave) planCount(collection, predStr string) (queryPlan, error) {
 		typ: ResultInt,
 		// Row fields are scoped to the collection, so the whole collection is one budget group.
 		group:    e.group(collection),
-		outcomes: limit + 1,
+		outcomes: int64(limit) + 1,
 		eval: func(f map[string]any) any {
 			rows, _ := f[collection].([]map[string]any) // missing / non-collection counts as 0 rows
 			n := 0
@@ -390,10 +464,14 @@ func (e *Enclave) planBucket(call *ast.CallExpr) (queryPlan, error) {
 	}
 	field := fieldIdent.Name
 	dom := e.fieldDomain(field)
+	labelCount, ok := bucketLabelCount(dom, step)
+	if !ok {
+		return queryPlan{}, fmt.Errorf("%w: bucket label count overflow", ErrInvalidQuery)
+	}
 	return queryPlan{
 		typ:      ResultBucket,
 		group:    e.group(field),
-		outcomes: bucketLabelCount(dom, step) + 1, // +1 for BucketNone
+		outcomes: labelCount + 1, // +1 for BucketNone
 		eval: func(f map[string]any) any {
 			num, ok := toFloat64(f[field])
 			if !ok || math.IsNaN(num) {
@@ -425,10 +503,17 @@ func clampToDomain(num float64, dom [2]float64) float64 {
 
 // bucketLabelCount is the exact number of distinct labels floor(x/step) for x in [dom0, dom1);
 // ceil((dom1-dom0)/step) undercounts by one when dom0 is not step-aligned.
-func bucketLabelCount(dom [2]float64, step float64) int {
+func bucketLabelCount(dom [2]float64, step float64) (int64, bool) {
+	if !(step >= 1) || math.IsNaN(step) || math.IsInf(step, 0) {
+		return 0, false
+	}
 	lo := math.Floor(dom[0] / step)
 	hi := math.Floor(math.Nextafter(dom[1], dom[0]) / step)
-	return int(hi-lo) + 1
+	diff := hi - lo
+	if math.IsNaN(diff) || math.IsInf(diff, 0) || diff < 0 || diff >= float64(int64(1)<<52) {
+		return 0, false
+	}
+	return int64(diff) + 1, true
 }
 
 func bucketLabel(num, step float64) string {
@@ -637,17 +722,76 @@ func toFloat64(v any) (float64, bool) {
 	}
 }
 
-func (e *Enclave) checkBudgetLocked(principal, recordID, group string, bits float64) error {
-	used := e.budgetUsed[budgetKey{principal, recordID, group}]
-	if used+bits > e.cfg.MaxEntropyBitsPerField {
+func addBitsUp(used, bits float64) float64 {
+	sum := used + bits
+	if !math.IsNaN(sum) && !math.IsInf(sum, 0) && ((sum-used != bits) || (sum-bits != used)) {
+		sum = math.Nextafter(sum, math.Inf(1))
+	}
+	return sum
+}
+
+func nextOutcomeProduct(prev *big.Int, outcomes int64) *big.Int {
+	if prev == nil {
+		return big.NewInt(outcomes)
+	}
+	return new(big.Int).Mul(prev, big.NewInt(outcomes))
+}
+
+func exceedsExp2Limit(nextProd *big.Int, limit float64) bool {
+	if nextProd == nil || nextProd.Sign() <= 0 || math.IsNaN(limit) || math.IsInf(limit, 0) || !(limit > 0) {
+		return true
+	}
+	prec := uint(max(64, nextProd.BitLen()+16))
+	prodBF := new(big.Float).SetPrec(prec).SetInt(nextProd)
+	if limit < 1024 {
+		capF := math.Exp2(limit)
+		if math.IsNaN(capF) || math.IsInf(capF, 0) {
+			return true
+		}
+		capBF := new(big.Float).SetPrec(prec).SetFloat64(capF)
+		return prodBF.Cmp(capBF) > 0
+	}
+	if float64(nextProd.BitLen()-1) > limit {
+		return true
+	}
+	if limit < 1e7 {
+		ip := math.Floor(limit)
+		capBF := new(big.Float).SetPrec(prec).SetFloat64(math.Exp2(limit - ip))
+		exp := capBF.MantExp(capBF)
+		capBF.SetMantExp(capBF, exp+int(ip))
+		return prodBF.Cmp(capBF) > 0
+	}
+	return false
+}
+
+func (e *Enclave) debitBudgetLocked(principal, recordID, group string, outcomes int64, bits float64) error {
+	if !(outcomes >= 2) || math.IsNaN(bits) || math.IsInf(bits, 0) || !(bits > 0) {
+		return fmt.Errorf("%w: invalid outcome charge %.4f (outcomes=%d)", ErrBudgetExhausted, bits, outcomes)
+	}
+	pKey := budgetKey{principal, recordID, group}
+	used := e.budgetUsed[pKey]
+	nextUsed := addBitsUp(used, bits)
+	nextProd := nextOutcomeProduct(e.outcomeProd[pKey], outcomes)
+	if math.IsNaN(nextUsed) || math.IsInf(nextUsed, 0) || !(nextUsed <= e.cfg.MaxEntropyBitsPerField) ||
+		exceedsExp2Limit(nextProd, e.cfg.MaxEntropyBitsPerField) {
 		return fmt.Errorf("%w: group %q used %.2f + %.2f > per-principal limit %.2f bits",
 			ErrBudgetExhausted, group, used, bits, e.cfg.MaxEntropyBitsPerField)
 	}
-	global := e.budgetUsed[budgetKey{"", recordID, group}]
-	if global+bits > e.cfg.MaxGlobalBitsPerGroup {
+
+	gKey := budgetKey{"", recordID, group}
+	global := e.budgetUsed[gKey]
+	nextGlobal := addBitsUp(global, bits)
+	nextGlobalProd := nextOutcomeProduct(e.outcomeProd[gKey], outcomes)
+	if math.IsNaN(nextGlobal) || math.IsInf(nextGlobal, 0) || !(nextGlobal <= e.cfg.MaxGlobalBitsPerGroup) ||
+		exceedsExp2Limit(nextGlobalProd, e.cfg.MaxGlobalBitsPerGroup) {
 		return fmt.Errorf("%w: group %q used %.2f + %.2f > global limit %.2f bits",
 			ErrBudgetExhausted, group, global, bits, e.cfg.MaxGlobalBitsPerGroup)
 	}
+
+	e.budgetUsed[pKey] = nextUsed
+	e.budgetUsed[gKey] = nextGlobal
+	e.outcomeProd[pKey] = nextProd
+	e.outcomeProd[gKey] = nextGlobalProd
 	return nil
 }
 

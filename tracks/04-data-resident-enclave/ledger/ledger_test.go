@@ -1,10 +1,13 @@
 package ledger
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -496,6 +499,90 @@ func TestSignedCheckpointAndEquivalenceClassTamperClosure(t *testing.T) {
 		t.Fatalf("in-memory revoked-index clear bypassed VerifyIntegrity: %v", err)
 	}
 }
+
+func TestCheckpointTupleInjectivityAndHexValidation(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	// Length-prefixed encoding is injective even across arbitrary NUL/colon payloads.
+	if bytes.Equal(
+		checkpointSigningMessage(1, "aa\x002:bb"),
+		checkpointSigningMessage(1, "aa"),
+	) {
+		t.Fatalf("checkpointSigningMessage collided on distinct headHash strings")
+	}
+
+	// Malformed HeadHash values (NUL bytes, wrong length, uppercase, non-hex) are rejected
+	// even if signed directly with the valid Ed25519 private key.
+	malformedHeads := []struct {
+		seq  uint64
+		head string
+	}{
+		{0, "00"},
+		{1, ""},
+		{1, strings.Repeat("a", 63) + "\x00"},
+		{1, strings.Repeat("a", 32) + "\x00" + strings.Repeat("b", 31)},
+		{1, strings.Repeat("A", 64)},
+		{1, strings.Repeat("g", 64)},
+		{1, strings.Repeat("a", 63)},
+		{1, strings.Repeat("a", 65)},
+	}
+	for _, tc := range malformedHeads {
+		rawSig := ed25519.Sign(priv, checkpointSigningMessage(tc.seq, tc.head))
+		cp := SignedCheckpoint{
+			Seq:      tc.seq,
+			HeadHash: tc.head,
+			Sig:      base64.RawURLEncoding.EncodeToString(rawSig),
+		}
+		if err := VerifyCheckpointSignature(cp, pub); !errors.Is(err, ErrTamperDetected) {
+			t.Fatalf("seq=%d head=%q: expected ErrTamperDetected, got %v", tc.seq, tc.head, err)
+		}
+	}
+
+	// Empty ledger (Seq == 0, HeadHash == "") still signs and verifies cleanly.
+	empty := New()
+	emptyCP, err := empty.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("empty SignCheckpoint: %v", err)
+	}
+	if err := empty.VerifyAgainstCheckpoint(emptyCP, pub); err != nil {
+		t.Fatalf("empty VerifyAgainstCheckpoint: %v", err)
+	}
+}
+
+func TestRecordLeaseRevocationAndIsRevoked(t *testing.T) {
+	l := New()
+	asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+	leaseNode, _ := l.AddNode(NodeLease, "lease_direct", []string{asset.ID}, map[string]string{
+		"lease_id":    "lease_direct",
+		"target_sink": "hotel.example.com",
+	})
+	_, _ = l.AddEdge(asset.ID, leaseNode.ID, EdgeComputedBy, nil)
+
+	if l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("fresh lease node must not be revoked")
+	}
+	if err := l.RecordLeaseRevocation(leaseNode.ID, "lease_direct", "user revoked"); err != nil {
+		t.Fatalf("RecordLeaseRevocation: %v", err)
+	}
+	if !l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("expected IsRevoked == true after RecordLeaseRevocation")
+	}
+	entriesAfterFirst := l.EntryCount()
+	// Idempotent second call does not append duplicate revocation nodes/edges.
+	if err := l.RecordLeaseRevocation(leaseNode.ID, "lease_direct", "duplicate call"); err != nil {
+		t.Fatalf("idempotent RecordLeaseRevocation: %v", err)
+	}
+	if l.EntryCount() != entriesAfterFirst {
+		t.Fatalf("duplicate RecordLeaseRevocation appended entries (%d -> %d)", entriesAfterFirst, l.EntryCount())
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		t.Fatalf("VerifyIntegrity: %v", err)
+	}
+}
+
 
 
 

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T22:56:34Z",
+  "generated_at": "2026-12-23T06:48:44Z",
   "legacy_smoke_suite_note": "Top-level 100-workflow fields preserve backward compatibility with Track 05 unified-eval; full M3 12,000-workflow real-dataset and 2,400-attack evaluation is in m3_scale_eval.",
   "total_workflows": 100,
   "workflow_breakdown": {
@@ -46,20 +46,20 @@
     "total_edges": 480,
     "integrity_valid": true,
     "forward_trace": {
-      "p50_us": 12.05,
-      "p95_us": 48.49
+      "p50_us": 8.59,
+      "p95_us": 39.15
     },
     "backward_trace": {
-      "p50_us": 120.53,
-      "p95_us": 666.53
+      "p50_us": 190.54,
+      "p95_us": 882.34
     },
     "blast_radius": {
-      "p50_us": 118.55,
-      "p95_us": 314.85
+      "p50_us": 118.45,
+      "p95_us": 199.29
     },
     "verify_integrity": {
-      "p50_us": 3806.02,
-      "p95_us": 5410.93
+      "p50_us": 3958.06,
+      "p95_us": 6340.41
     }
   },
   "m3_scale_eval": {
@@ -115,20 +115,20 @@
         "total_edges": 57600,
         "integrity_valid": true,
         "forward_trace": {
-          "p50_us": 16.23,
-          "p95_us": 76.95
+          "p50_us": 15,
+          "p95_us": 53.85
         },
         "backward_trace": {
-          "p50_us": 41694.12,
-          "p95_us": 74024.72
+          "p50_us": 48764.64,
+          "p95_us": 90710.98
         },
         "blast_radius": {
-          "p50_us": 54594.81,
-          "p95_us": 70722.91
+          "p50_us": 60649.13,
+          "p95_us": 91584.02
         },
         "verify_integrity": {
-          "p50_us": 651022.25,
-          "p95_us": 689264.38
+          "p50_us": 680823.7,
+          "p95_us": 729398.87
         }
       }
     },

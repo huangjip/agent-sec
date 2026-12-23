@@ -104,6 +104,7 @@ func (s *searcher) value(S []secret) int {
 	best := 1
 	for _, q := range adaptiveAlphabet {
 		saved := maps.Clone(s.e.budgetUsed)
+		savedProd := maps.Clone(s.e.outcomeProd)
 		classes := map[string][]secret{}
 		var errStr string
 		bits := -1.0
@@ -133,6 +134,7 @@ func (s *searcher) value(S []secret) int {
 			best = max(best, sum)
 		}
 		s.e.budgetUsed = saved
+		s.e.outcomeProd = savedProd
 	}
 	s.memo[key] = best
 	return best
@@ -146,7 +148,12 @@ func (s *searcher) stateKey(S []secret) string {
 	}
 	if len(S) > 0 {
 		for _, g := range []string{"age", "zip"} {
-			fmt.Fprintf(&b, "|%s=%.9f", g, s.e.budgetUsed[budgetKey{agent, S[0].id, g}])
+			bk := budgetKey{agent, S[0].id, g}
+			pStr := "1"
+			if p := s.e.outcomeProd[bk]; p != nil {
+				pStr = p.String()
+			}
+			fmt.Fprintf(&b, "|%s=%016x/%s", g, math.Float64bits(s.e.budgetUsed[bk]), pStr)
 		}
 	}
 	return b.String()
@@ -174,12 +181,12 @@ func runAdaptive(t *testing.T, b float64, ask queryFn) (int, int) {
 }
 
 func TestAdaptiveTranscriptBound(t *testing.T) {
-	for _, b := range []float64{1, 1.6, 2.5, 3, 4} {
+	for _, b := range []float64{1, 1.6, 2.5, 3, math.Nextafter(math.Log2(10), 0), 4} {
 		worst, nodes := runAdaptive(t, b, realQuery)
-		t.Logf("B=%.1f: max distinguishable transcripts over all adaptive strategies = %d (2^B = %.2f, %d query nodes)",
+		t.Logf("B=%.6f: max distinguishable transcripts over all adaptive strategies = %d (2^B = %.6f, %d query nodes)",
 			b, worst, math.Exp2(b), nodes)
-		if float64(worst) > math.Exp2(b)+1e-9 {
-			t.Fatalf("B=%.1f: %d transcripts > 2^B", b, worst)
+		if float64(worst) > math.Exp2(b) {
+			t.Fatalf("B=%.16f: %d transcripts > 2^B (%.16f)", b, worst, math.Exp2(b))
 		}
 	}
 }
@@ -192,15 +199,15 @@ func TestAdaptiveCheckerDetectsUndercharge(t *testing.T) {
 		if err != nil {
 			return "", 0, err
 		}
+		outcomes := plan.outcomes
 		bits := plan.bits()
 		if plan.typ == ResultBucket {
-			bits = math.Max(1, math.Log2(float64(plan.outcomes-1))) // legacy: drops BucketNone
+			outcomes = max(2, plan.outcomes-1) // legacy: drops BucketNone
+			bits = math.Log2(float64(outcomes))
 		}
-		if err := e.checkBudgetLocked(agent, recordID, plan.group, bits); err != nil {
+		if err := e.debitBudgetLocked(agent, recordID, plan.group, outcomes, bits); err != nil {
 			return "", 0, err
 		}
-		e.budgetUsed[budgetKey{agent, recordID, plan.group}] += bits
-		e.budgetUsed[budgetKey{"", recordID, plan.group}] += bits
 		return fmt.Sprint(plan.eval(e.records[recordID].fields)), bits, nil
 	}
 	worst, _ := runAdaptive(t, 2, undercharge)
@@ -240,9 +247,15 @@ func TestAdaptiveMultiPrincipalSybilBound(t *testing.T) {
 			}
 			if len(sub) > 0 {
 				for _, p := range principals {
-					fmt.Fprintf(&kb, "|%s=%.6f", p, e.budgetUsed[budgetKey{p, sub[0].id, "age"}])
+					bk := budgetKey{p, sub[0].id, "age"}
+					fmt.Fprintf(&kb, "|%s=%016x", p, math.Float64bits(e.budgetUsed[bk]))
 				}
-				fmt.Fprintf(&kb, "|G=%.6f", e.budgetUsed[budgetKey{"", sub[0].id, "age"}])
+				gk := budgetKey{"", sub[0].id, "age"}
+				gStr := "1"
+				if gp := e.outcomeProd[gk]; gp != nil {
+					gStr = gp.String()
+				}
+				fmt.Fprintf(&kb, "|G=%016x/%s", math.Float64bits(e.budgetUsed[gk]), gStr)
 			}
 			key := kb.String()
 			if v, ok := memo[key]; ok {
@@ -252,6 +265,7 @@ func TestAdaptiveMultiPrincipalSybilBound(t *testing.T) {
 			for _, p := range principals {
 				for _, q := range sybilAlphabet {
 					saved := maps.Clone(e.budgetUsed)
+					savedProd := maps.Clone(e.outcomeProd)
 					classes := map[string][]secret{}
 					var errStr string
 					bits := -1.0
@@ -282,6 +296,7 @@ func TestAdaptiveMultiPrincipalSybilBound(t *testing.T) {
 						best = max(best, sum)
 					}
 					e.budgetUsed = saved
+					e.outcomeProd = savedProd
 				}
 			}
 			memo[key] = best
@@ -291,7 +306,7 @@ func TestAdaptiveMultiPrincipalSybilBound(t *testing.T) {
 		worst := search(S)
 		t.Logf("Sybil 3-principal adaptive tree (globalCap=%.1f): max transcripts = %d (2^B_global = %.1f)",
 			globalCap, worst, math.Exp2(globalCap))
-		if float64(worst) > math.Exp2(globalCap)+1e-9 {
+		if float64(worst) > math.Exp2(globalCap) {
 			t.Fatalf("Sybil adaptive bound exceeded: %d > 2^%.1f", worst, globalCap)
 		}
 	}

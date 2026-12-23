@@ -239,8 +239,8 @@ func TestBucketLabelCountExact(t *testing.T) {
 		{[2]float64{-15, 15}, 10, 4}, // floor(-15/10)=-2..-1: labels -20--10, -10-0, 0-10, 10-20
 	}
 	for _, c := range cases {
-		if got := bucketLabelCount(c.dom, c.step); got != c.want {
-			t.Errorf("bucketLabelCount(%v, %v) = %d, want %d", c.dom, c.step, got, c.want)
+		if got, ok := bucketLabelCount(c.dom, c.step); !ok || got != int64(c.want) {
+			t.Errorf("bucketLabelCount(%v, %v) = (%d, %v), want (%d, true)", c.dom, c.step, got, ok, c.want)
 		}
 		// Brute-force the label set over a fine grid of the domain.
 		labels := map[string]bool{}
@@ -343,3 +343,205 @@ func TestCorrelatedFieldsShareBudget(t *testing.T) {
 		t.Fatalf("group accounting wrong")
 	}
 }
+
+func TestIEEE754Log2AndSumRoundingCounterexamplesClosed(t *testing.T) {
+	// Counterexample (a): MaxCollectionRows = 4 (outcomes = 5), B = 2 * math.Log2(5).
+	// Because math.Log2(5) rounds DOWN in IEEE-754 float64, 2^B = 24.999999999999993 < 25.
+	// Admitting two 5-outcome count() queries would produce 25 > 2^B transcripts.
+	t.Run("counterexample_a_two_log2_5_counts", func(t *testing.T) {
+		bA := 2 * math.Log2(5)
+		if !(math.Exp2(bA) < 25) {
+			t.Fatalf("expected IEEE-754 2^(2*Log2(5)) < 25, got %.17g", math.Exp2(bA))
+		}
+		enc := New(ledger.New(), Config{
+			MaxEntropyBitsPerField: bA,
+			MaxCollectionRows:      4,
+		})
+		_, _ = enc.PutRecord("r", sampleRecord())
+
+		r1, err := enc.Query(agent, "r", `count(transactions where amount > 100)`)
+		if err != nil {
+			t.Fatalf("first 5-outcome count query failed: %v", err)
+		}
+		if !(r1.EntropyBits > math.Log2(5)) {
+			t.Fatalf("expected non-power-of-two Log2(5) to round upward by 1 ULP, got %.17g <= %.17g",
+				r1.EntropyBits, math.Log2(5))
+		}
+		if _, err := enc.Query(agent, "r", `count(transactions where amount > 500)`); !errors.Is(err, ErrBudgetExhausted) {
+			t.Fatalf("second 5-outcome count query under 2^B < 25 must fail with ErrBudgetExhausted, got %v", err)
+		}
+
+		// Also verify across all 25 possible (c1, c2) secret records in {0..4}x{0..4} that
+		// observable transcripts under B = 2*math.Log2(5) never exceed 2^B.
+		transcripts := make(map[string]bool)
+		for c1 := 0; c1 <= 4; c1++ {
+			for c2 := 0; c2 <= c1; c2++ {
+				var rows []map[string]any
+				for i := 0; i < c2; i++ {
+					rows = append(rows, map[string]any{"amount": 1000.0})
+				}
+				for i := c2; i < c1; i++ {
+					rows = append(rows, map[string]any{"amount": 200.0})
+				}
+				e := New(nil, Config{MaxEntropyBitsPerField: bA, MaxCollectionRows: 4})
+				_, _ = e.PutRecord("s", map[string]any{"transactions": rows})
+				a1, e1 := e.Query(agent, "s", `count(transactions where amount > 100)`)
+				a2, e2 := e.Query(agent, "s", `count(transactions where amount > 500)`)
+				// Follow-up 4-outcome boolean predicates (5 * 2 * 2 = 20 <= 24.999999999999993) ARE allowed,
+				// while 25 transcripts are impossible.
+				a3, e3 := e.Query(agent, "s", `transactions == "x"`)
+				a4, e4 := e.Query(agent, "s", `transactions == "y"`)
+				transcripts[fmt.Sprintf("%v/%v|%v/%v|%v/%v|%v/%v", a1.Value, e1 != nil, a2.Value, e2 != nil, a3.Value, e3 != nil, a4.Value, e4 != nil)] = true
+			}
+		}
+		if float64(len(transcripts)) > math.Exp2(bA) {
+			t.Fatalf("observed %d transcripts > 2^B (%.17g)", len(transcripts), math.Exp2(bA))
+		}
+	})
+
+	// Counterexample (b): B = math.Nextafter(math.Log2(20), 0) => 2^B = 19.999999999999993 < 20.
+	// 1.0 + 1.0 + log2(5) (2 * 2 * 5 = 20 outcomes) MUST be rejected!
+	t.Run("counterexample_b_nextafter_log2_20", func(t *testing.T) {
+		bB := math.Nextafter(math.Log2(20), 0)
+		if !(math.Exp2(bB) < 20) {
+			t.Fatalf("expected 2^B < 20, got %.17g", math.Exp2(bB))
+		}
+		enc := New(ledger.New(), Config{
+			MaxEntropyBitsPerField: bB,
+			MinBucketStep:          100000,
+			FieldDomains:           map[string][2]float64{"income": {0, 400000}}, // 4 buckets + none = 5 outcomes
+		})
+		_, _ = enc.PutRecord("r", sampleRecord())
+
+		if _, err := enc.Query(agent, "r", `income > 100000`); err != nil {
+			t.Fatalf("1st 1-bit query failed: %v", err)
+		}
+		if _, err := enc.Query(agent, "r", `income > 200000`); err != nil {
+			t.Fatalf("2nd 1-bit query failed: %v", err)
+		}
+		if _, err := enc.Query(agent, "r", `bucket(income, 100000)`); !errors.Is(err, ErrBudgetExhausted) {
+			t.Fatalf("1 + 1 + log2(5) = log2(20) under B = Nextafter(Log2(20), 0) must fail with ErrBudgetExhausted, got %v", err)
+		}
+
+		// Exhaustive adaptive game-tree DP over all 18 secrets with 2-, 4-, and 5-outcome queries at B = Nextafter(Log2(20), 0), zero slack!
+		eDP := New(nil, adaptiveConfig(bB))
+		secrets := adaptiveSecrets("a")
+		for _, sec := range secrets {
+			if _, err := eDP.PutRecord(sec.id, sec.fields); err != nil {
+				t.Fatal(err)
+			}
+		}
+		savedAlpha := adaptiveAlphabet
+		adaptiveAlphabet = []string{
+			`age < 4`, `age < 8`, `age < 12`, `age == 5`, `age == "x"`,
+			`birth_year > 2015`, `bucket(age, 4)`, `count(tx where amount > 3)`,
+		}
+		defer func() { adaptiveAlphabet = savedAlpha }()
+		dp := &searcher{t: t, e: eDP, ask: realQuery, memo: map[string]int{}}
+		worst := dp.value(secrets)
+		if float64(worst) > math.Exp2(bB) {
+			t.Fatalf("adaptive DP at B=Nextafter(Log2(20),0): %d transcripts > 2^B (%.17g)", worst, math.Exp2(bB))
+		}
+	})
+}
+
+func TestMaxCollectionRowsMaxIntOverflowClosed(t *testing.T) {
+	// Under 3.0-bit default budget, MaxCollectionRows: math.MaxInt clamps to 1<<20 (>20 bits)
+	// and fails closed with ErrBudgetExhausted instead of overflowing limit+1 to negative -> NaN -> unlimited queries.
+	enc := New(ledger.New(), Config{
+		MaxEntropyBitsPerField: 3.0,
+		MaxCollectionRows:      math.MaxInt,
+	})
+	_, _ = enc.PutRecord("r", sampleRecord())
+	if res, err := enc.Query(agent, "r", `count(transactions where amount > 0)`); !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("MaxCollectionRows=math.MaxInt under 3.0-bit cap: want ErrBudgetExhausted, got res=%+v err=%v", res, err)
+	}
+	if used := enc.EntropyUsed(agent, "r", "transactions"); used != 0 || math.IsNaN(used) {
+		t.Fatalf("blocked overflow probe corrupted EntropyUsed: %v", used)
+	}
+
+	// Under a 21.0-bit budget, clamping to 1<<20 charges finite >20 bits once and blocks the 2nd query.
+	encWide := New(ledger.New(), Config{
+		MaxEntropyBitsPerField: 21.0,
+		MaxCollectionRows:      math.MaxInt,
+	})
+	_, _ = encWide.PutRecord("r", sampleRecord())
+	res, err := encWide.Query(agent, "r", `count(transactions where amount > 500)`)
+	if err != nil {
+		t.Fatalf("clamped count under 21-bit budget failed: %v", err)
+	}
+	if math.IsNaN(res.EntropyBits) || math.IsInf(res.EntropyBits, 0) || !(res.EntropyBits > 20.0) || res.Value != 3 {
+		t.Fatalf("unexpected clamped count result: %+v", res)
+	}
+	if _, err := encWide.Query(agent, "r", `count(transactions where amount > 100)`); !errors.Is(err, ErrBudgetExhausted) {
+		t.Fatalf("2nd clamped >20-bit count under 21-bit cap must fail with ErrBudgetExhausted, got %v", err)
+	}
+}
+
+func TestFieldGroupsCyclesAndTransitiveChainsCollapsed(t *testing.T) {
+	cases := []struct {
+		name   string
+		groups map[string]string
+		fields []string
+	}{
+		{
+			name:   "2_cycle",
+			groups: map[string]string{"age": "birth_year", "birth_year": "age"},
+			fields: []string{"age", "birth_year"},
+		},
+		{
+			name:   "3_cycle",
+			groups: map[string]string{"age": "dob", "dob": "birth_year", "birth_year": "age"},
+			fields: []string{"age", "dob", "birth_year"},
+		},
+		{
+			name:   "3_hop_chain",
+			groups: map[string]string{"f1": "f2", "f2": "f3", "f3": "age"},
+			fields: []string{"f1", "f2", "f3", "age"},
+		},
+		{
+			name:   "chain_into_cycle",
+			groups: map[string]string{"dob": "birth_year", "birth_year": "age", "age": "birth_year"},
+			fields: []string{"dob", "birth_year", "age"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			enc := New(ledger.New(), Config{
+				MaxEntropyBitsPerField: 3.0,
+				FieldGroups:            tc.groups,
+			})
+			rec := map[string]any{"age": 34, "birth_year": 1992, "dob": 19920512, "f1": 1, "f2": 2, "f3": 3, "income": 100000}
+			_, _ = enc.PutRecord("r", rec)
+
+			// Cross-group predicate with unrelated `income` is still rejected at 0 bits.
+			if _, err := enc.Query(agent, "r", fmt.Sprintf("%s > 0 && income > 0", tc.fields[0])); !errors.Is(err, ErrInvalidQuery) {
+				t.Fatalf("cross-group query must be rejected: %v", err)
+			}
+
+			// Compound predicate across endpoints of the cycle/chain is recognized as ONE shared group (1 bit).
+			compound := fmt.Sprintf("%s > 0 && %s > 0", tc.fields[0], tc.fields[len(tc.fields)-1])
+			if res, err := enc.Query(agent, "r", compound); err != nil || res.EntropyBits != 1.0 {
+				t.Fatalf("same-component compound %q failed: res=%+v err=%v", compound, res, err)
+			}
+
+			// Spend remaining 2 bits across rotating members of the component; 4th bit on ANY member must fail!
+			if _, err := enc.Query(agent, "r", fmt.Sprintf("%s > 1", tc.fields[1%len(tc.fields)])); err != nil {
+				t.Fatalf("2nd bit failed: %v", err)
+			}
+			if _, err := enc.Query(agent, "r", fmt.Sprintf("%s > 2", tc.fields[2%len(tc.fields)])); err != nil {
+				t.Fatalf("3rd bit failed: %v", err)
+			}
+			for _, f := range tc.fields {
+				if _, err := enc.Query(agent, "r", fmt.Sprintf("%s > 3", f)); !errors.Is(err, ErrBudgetExhausted) {
+					t.Fatalf("field %q escaped shared component budget (want ErrBudgetExhausted, got %v)", f, err)
+				}
+				if used := enc.EntropyUsed(agent, "r", f); used != 3.0 {
+					t.Fatalf("EntropyUsed(%q) = %v, want 3.0", f, used)
+				}
+			}
+		})
+	}
+}
+
