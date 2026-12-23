@@ -1,7 +1,9 @@
 package ledger
 
 import (
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,6 +43,14 @@ var (
 
 // GenesisHash is the PrevHash value of the first ledger entry (Seq == 1).
 const GenesisHash = "GENESIS"
+
+// SignedCheckpoint anchors a ledger state (Seq, HeadHash) to a pinned Ed25519 key,
+// defeating keyless whole-chain recomputation, tail truncation, and rollback attacks.
+type SignedCheckpoint struct {
+	Seq      uint64 `json:"seq"`
+	HeadHash string `json:"head_hash"`
+	Sig      string `json:"sig"`
+}
 
 // Node is a content-addressed provenance vertex.
 type Node struct {
@@ -101,7 +111,8 @@ type Ledger struct {
 	edges    []*Edge
 	outAdj   map[string][]*Edge
 	inAdj    map[string][]*Edge
-	revoked  map[string]bool // lease node ID -> revoked
+	revoked  map[string]bool   // lease node ID -> revoked
+	sinks    map[string]string // sink label -> first Sink node ID
 }
 
 // New creates an empty provenance DAG ledger.
@@ -111,6 +122,7 @@ func New() *Ledger {
 		outAdj:  make(map[string][]*Edge),
 		inAdj:   make(map[string][]*Edge),
 		revoked: make(map[string]bool),
+		sinks:   make(map[string]string),
 	}
 }
 
@@ -213,6 +225,11 @@ func (l *Ledger) addNodeLocked(nodeType NodeType, label string, parents []string
 	}
 	l.nodes[id] = n
 	l.order = append(l.order, id)
+	if nodeType == NodeSink {
+		if _, exists := l.sinks[label]; !exists {
+			l.sinks[label] = id
+		}
+	}
 	l.headHash = id
 	return cloneNode(n), nil
 }
@@ -274,9 +291,8 @@ func (l *Ledger) AddEdge(from, to string, edgeType EdgeType, meta map[string]str
 func (l *Ledger) GetOrCreateSink(label string, meta map[string]string) (Node, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, id := range l.order {
-		n := l.nodes[id]
-		if n.Type == NodeSink && n.Label == label {
+	if id, ok := l.sinks[label]; ok {
+		if n, exists := l.nodes[id]; exists && n.Type == NodeSink && n.Label == label {
 			return cloneNode(n), nil
 		}
 	}
@@ -331,20 +347,37 @@ func (l *Ledger) isReachableLocked(start, target string) bool {
 }
 
 // VerifyIntegrity recomputes all content-addressed hashes, verifies the strictly
-// sequential append-only hash chain (Seq 1..N, PrevHash links, HeadHash), and checks DAG acyclicity.
+// sequential append-only hash chain (Seq 1..N, PrevHash links, HeadHash, monotonic
+// Node/Edge array order, causal parent/endpoint Seq bounds, and revoked-map consistency),
+// and checks DAG acyclicity.
 func (l *Ledger) VerifyIntegrity() error {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 
+	if len(l.order) != len(l.nodes) {
+		return fmt.Errorf("%w: node order length mismatch (have %d, expected %d)", ErrTamperDetected, len(l.order), len(l.nodes))
+	}
 	total := uint64(len(l.nodes) + len(l.edges))
 	if total != l.seq {
 		return fmt.Errorf("%w: entry count mismatch (have %d, expected %d)", ErrTamperDetected, total, l.seq)
 	}
 	if l.seq == 0 {
-		if l.headHash != "" {
-			return fmt.Errorf("%w: empty ledger has non-empty head hash %s", ErrTamperDetected, l.headHash)
+		if l.headHash != "" || len(l.revoked) != 0 {
+			return fmt.Errorf("%w: empty ledger has non-empty state", ErrTamperDetected)
 		}
 		return nil
+	}
+
+	var prevNodeSeq uint64
+	for _, id := range l.order {
+		n, ok := l.nodes[id]
+		if !ok {
+			return fmt.Errorf("%w: order references unknown node %s", ErrTamperDetected, id)
+		}
+		if n.Seq <= prevNodeSeq {
+			return fmt.Errorf("%w: node array out of monotonic seq order (%d after %d)", ErrTamperDetected, n.Seq, prevNodeSeq)
+		}
+		prevNodeSeq = n.Seq
 	}
 
 	type chainEntry struct {
@@ -374,24 +407,34 @@ func (l *Ledger) VerifyIntegrity() error {
 			return fmt.Errorf("%w: node %s hash mismatch (expected %s)", ErrTamperDetected, mapKey, expected)
 		}
 		for _, p := range n.ParentHashes {
-			if _, ok := l.nodes[p]; !ok {
+			parent, ok := l.nodes[p]
+			if !ok {
 				return fmt.Errorf("%w: node %s missing parent %s", ErrTamperDetected, n.ID, p)
+			}
+			if parent.Seq >= n.Seq {
+				return fmt.Errorf("%w: node %s parent %s violates causal seq (%d >= %d)", ErrTamperDetected, n.ID, p, parent.Seq, n.Seq)
 			}
 		}
 		chain[n.Seq-1] = chainEntry{id: n.ID, prevHash: n.PrevHash, present: true}
 	}
 
-	// Verify edges and detect cycles via Kahn's topological sort.
+	// Verify edges, monotonic edge order, revoked-set parity, and detect cycles via Kahn's topological sort.
 	inDegree := make(map[string]int, len(l.nodes))
 	adj := make(map[string][]string, len(l.nodes))
 	for id := range l.nodes {
 		inDegree[id] = 0
 	}
+	expectedRevoked := make(map[string]bool)
+	var prevEdgeSeq uint64
 
 	for _, e := range l.edges {
 		if e.Seq == 0 || e.Seq > l.seq {
 			return fmt.Errorf("%w: edge %s has out-of-range seq %d", ErrTamperDetected, e.ID, e.Seq)
 		}
+		if e.Seq <= prevEdgeSeq {
+			return fmt.Errorf("%w: edge array out of monotonic seq order (%d after %d)", ErrTamperDetected, e.Seq, prevEdgeSeq)
+		}
+		prevEdgeSeq = e.Seq
 		if chain[e.Seq-1].present {
 			return fmt.Errorf("%w: duplicate seq %d", ErrTamperDetected, e.Seq)
 		}
@@ -407,15 +450,32 @@ func (l *Ledger) VerifyIntegrity() error {
 		if e.ID != expected {
 			return fmt.Errorf("%w: edge %s hash mismatch (expected %s)", ErrTamperDetected, e.ID, expected)
 		}
-		if _, ok := l.nodes[e.From]; !ok {
+		fromNode, ok := l.nodes[e.From]
+		if !ok {
 			return fmt.Errorf("%w: edge %s missing from node %s", ErrTamperDetected, e.ID, e.From)
 		}
-		if _, ok := l.nodes[e.To]; !ok {
+		toNode, ok := l.nodes[e.To]
+		if !ok {
 			return fmt.Errorf("%w: edge %s missing to node %s", ErrTamperDetected, e.ID, e.To)
+		}
+		if fromNode.Seq >= e.Seq || toNode.Seq >= e.Seq {
+			return fmt.Errorf("%w: edge %s endpoints violate causal seq", ErrTamperDetected, e.ID)
+		}
+		if e.Type == EdgeRevokedBy {
+			expectedRevoked[e.From] = true
 		}
 		chain[e.Seq-1] = chainEntry{id: e.ID, prevHash: e.PrevHash, present: true}
 		adj[e.From] = append(adj[e.From], e.To)
 		inDegree[e.To]++
+	}
+
+	if len(expectedRevoked) != len(l.revoked) {
+		return fmt.Errorf("%w: revoked index mismatch (have %d, expected %d)", ErrTamperDetected, len(l.revoked), len(expectedRevoked))
+	}
+	for id := range expectedRevoked {
+		if !l.revoked[id] {
+			return fmt.Errorf("%w: revoked lease node %s missing from revoked index", ErrTamperDetected, id)
+		}
 	}
 
 	// Verify contiguous append-only hash chain 1..N and final HeadHash commitment.
@@ -682,6 +742,9 @@ func (l *Ledger) ExportJSON() ([]byte, error) {
 }
 
 // ImportJSON reconstructs a Ledger from JSON and immediately runs VerifyIntegrity().
+// NOTE: Keyless ImportJSON verifies internal SHA-256 chain consistency against the snapshot's
+// own head_hash/entry_count; to defeat whole-chain rewrite or tail truncation by an untrusted
+// storage attacker, use ImportVerifiedJSON or ImportVerifiedAdvanceJSON with a SignedCheckpoint.
 func ImportJSON(data []byte) (*Ledger, error) {
 	var snap Snapshot
 	if err := json.Unmarshal(data, &snap); err != nil {
@@ -697,6 +760,11 @@ func ImportJSON(data []byte) (*Ledger, error) {
 		}
 		l.nodes[n.ID] = &n
 		l.order = append(l.order, n.ID)
+		if n.Type == NodeSink {
+			if _, exists := l.sinks[n.Label]; !exists {
+				l.sinks[n.Label] = n.ID
+			}
+		}
 	}
 	seenEdges := make(map[string]bool, len(snap.Edges))
 	for i := range snap.Edges {
@@ -717,4 +785,141 @@ func ImportJSON(data []byte) (*Ledger, error) {
 	}
 	return l, nil
 }
+
+func checkpointSigningMessage(seq uint64, headHash string) []byte {
+	return []byte(fmt.Sprintf("agent-sec.ledger.checkpoint.v1\x00%d\x00%s", seq, headHash))
+}
+
+// SignCheckpoint signs the ledger's current (Seq, HeadHash) state with an Ed25519 private key.
+func (l *Ledger) SignCheckpoint(priv ed25519.PrivateKey) (SignedCheckpoint, error) {
+	if len(priv) != ed25519.PrivateKeySize {
+		return SignedCheckpoint{}, errors.New("ledger: invalid Ed25519 private key length")
+	}
+	l.mu.RLock()
+	seq := l.seq
+	head := l.headHash
+	l.mu.RUnlock()
+
+	sig := ed25519.Sign(priv, checkpointSigningMessage(seq, head))
+	return SignedCheckpoint{
+		Seq:      seq,
+		HeadHash: head,
+		Sig:      base64.RawURLEncoding.EncodeToString(sig),
+	}, nil
+}
+
+// VerifyCheckpointSignature verifies a SignedCheckpoint against a pinned Ed25519 public key.
+func VerifyCheckpointSignature(cp SignedCheckpoint, pub ed25519.PublicKey) error {
+	if len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("%w: invalid Ed25519 public key length", ErrTamperDetected)
+	}
+	if (cp.Seq == 0 && cp.HeadHash != "") || (cp.Seq > 0 && cp.HeadHash == "") {
+		return fmt.Errorf("%w: malformed checkpoint seq=%d head=%q", ErrTamperDetected, cp.Seq, cp.HeadHash)
+	}
+	sigBytes, err := base64.RawURLEncoding.DecodeString(cp.Sig)
+	if err != nil || len(sigBytes) != ed25519.SignatureSize {
+		return fmt.Errorf("%w: malformed checkpoint signature", ErrTamperDetected)
+	}
+	if !ed25519.Verify(pub, checkpointSigningMessage(cp.Seq, cp.HeadHash), sigBytes) {
+		return fmt.Errorf("%w: checkpoint Ed25519 signature verification failed", ErrTamperDetected)
+	}
+	return nil
+}
+
+// EntryHashAt returns the content hash of the entry at 1-indexed sequence seq (or "" for seq == 0).
+func (l *Ledger) EntryHashAt(seq uint64) (string, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if seq == 0 {
+		return "", true
+	}
+	if seq > l.seq {
+		return "", false
+	}
+	for _, n := range l.nodes {
+		if n.Seq == seq {
+			return n.ID, true
+		}
+	}
+	for _, e := range l.edges {
+		if e.Seq == seq {
+			return e.ID, true
+		}
+	}
+	return "", false
+}
+
+// VerifyAgainstCheckpoint verifies the checkpoint's Ed25519 signature, runs full VerifyIntegrity(),
+// and enforces exact commitment (l.EntryCount() == cp.Seq && l.HeadHash() == cp.HeadHash).
+func (l *Ledger) VerifyAgainstCheckpoint(cp SignedCheckpoint, pub ed25519.PublicKey) error {
+	if err := VerifyCheckpointSignature(cp, pub); err != nil {
+		return err
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		return err
+	}
+	l.mu.RLock()
+	seq := l.seq
+	head := l.headHash
+	l.mu.RUnlock()
+
+	if seq < cp.Seq {
+		return fmt.Errorf("%w: tail truncation / rollback detected (have seq %d, checkpoint seq %d)", ErrTamperDetected, seq, cp.Seq)
+	}
+	if seq > cp.Seq {
+		return fmt.Errorf("%w: uncommitted trailing entries (have seq %d, checkpoint seq %d)", ErrTamperDetected, seq, cp.Seq)
+	}
+	if head != cp.HeadHash {
+		return fmt.Errorf("%w: head hash mismatch against signed checkpoint (got %s, want %s)", ErrTamperDetected, head, cp.HeadHash)
+	}
+	return nil
+}
+
+// VerifyTrustedPrefix verifies that the ledger matches latest under pub AND monotonically
+// extends an earlier pinned checkpoint trustedPrefix (preventing rollback and split-view forks).
+func (l *Ledger) VerifyTrustedPrefix(trustedPrefix, latest SignedCheckpoint, pub ed25519.PublicKey) error {
+	if err := VerifyCheckpointSignature(trustedPrefix, pub); err != nil {
+		return err
+	}
+	if err := l.VerifyAgainstCheckpoint(latest, pub); err != nil {
+		return err
+	}
+	if latest.Seq < trustedPrefix.Seq {
+		return fmt.Errorf("%w: checkpoint rollback detected (latest seq %d < pinned seq %d)", ErrTamperDetected, latest.Seq, trustedPrefix.Seq)
+	}
+	gotPrefix, ok := l.EntryHashAt(trustedPrefix.Seq)
+	if !ok || gotPrefix != trustedPrefix.HeadHash {
+		return fmt.Errorf("%w: prefix divergence at seq %d (got %s, want %s)", ErrTamperDetected, trustedPrefix.Seq, gotPrefix, trustedPrefix.HeadHash)
+	}
+	return nil
+}
+
+// ImportVerifiedJSON imports a JSON snapshot and verifies it against a pinned Ed25519 SignedCheckpoint.
+func ImportVerifiedJSON(data []byte, cp SignedCheckpoint, pub ed25519.PublicKey) (*Ledger, error) {
+	if err := VerifyCheckpointSignature(cp, pub); err != nil {
+		return nil, err
+	}
+	l, err := ImportJSON(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.VerifyAgainstCheckpoint(cp, pub); err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+// ImportVerifiedAdvanceJSON imports a JSON snapshot and verifies both latest SignedCheckpoint
+// commitment and monotonic prefix inclusion of trustedPrefix.
+func ImportVerifiedAdvanceJSON(data []byte, trustedPrefix, latest SignedCheckpoint, pub ed25519.PublicKey) (*Ledger, error) {
+	l, err := ImportVerifiedJSON(data, latest, pub)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.VerifyTrustedPrefix(trustedPrefix, latest, pub); err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
 

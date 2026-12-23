@@ -1,6 +1,8 @@
 package ledger
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -384,5 +386,116 @@ func TestEdgeDeletionTamperDetection(t *testing.T) {
 		})
 	}
 }
+
+func TestSignedCheckpointAndEquivalenceClassTamperClosure(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	otherPub, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+
+	l := New()
+	a, _ := l.AddNode(NodeDataAsset, "passport", nil, map[string]string{"owner": "alice"})
+	lease, _ := l.AddNode(NodeLease, "lease_1", []string{a.ID}, map[string]string{
+		"lease_id":    "lease_1",
+		"target_sink": "mcp://compromised",
+	})
+	_, _ = l.AddEdge(a.ID, lease.ID, EdgeComputedBy, nil)
+
+	// Checkpoint CP1 BEFORE revocation (Seq == 3).
+	cpBeforeRevoke, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint before revoke: %v", err)
+	}
+	rawBeforeRevoke, _ := l.ExportJSON()
+
+	// Now revoke the lease (appends revocation node Seq=4 + REVOKED_BY edge Seq=5) and sign CP2.
+	if _, err := l.RevokeBlastRadius("mcp://compromised", "compromised", nil); err != nil {
+		t.Fatalf("RevokeBlastRadius: %v", err)
+	}
+	cpAfterRevoke, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint after revoke: %v", err)
+	}
+	rawAfterRevoke, _ := l.ExportJSON()
+
+	// 0. Valid ImportVerifiedJSON and ImportVerifiedAdvanceJSON pass.
+	verified, err := ImportVerifiedJSON(rawAfterRevoke, cpAfterRevoke, pub)
+	if err != nil || verified.EntryCount() != 5 {
+		t.Fatalf("ImportVerifiedJSON valid failed: %v", err)
+	}
+	advanced, err := ImportVerifiedAdvanceJSON(rawAfterRevoke, cpBeforeRevoke, cpAfterRevoke, pub)
+	if err != nil || advanced.EntryCount() != 5 {
+		t.Fatalf("ImportVerifiedAdvanceJSON valid failed: %v", err)
+	}
+
+	// 1. Whole-chain rewrite attack (attacker builds a brand-new internally consistent chain
+	// omitting REVOKED_BY, with valid keyless HeadHash/EntryCount). Keyless ImportJSON accepts it,
+	// whereas ImportVerifiedJSON MUST reject it with ErrTamperDetected!
+	forgedLedger := New()
+	fa, _ := forgedLedger.AddNode(NodeDataAsset, "passport", nil, map[string]string{"owner": "mallory"})
+	fl, _ := forgedLedger.AddNode(NodeLease, "lease_1", []string{fa.ID}, map[string]string{
+		"lease_id":    "lease_1",
+		"target_sink": "mcp://compromised",
+	})
+	_, _ = forgedLedger.AddEdge(fa.ID, fl.ID, EdgeComputedBy, nil)
+	_, _ = forgedLedger.AddNode(NodeDataAsset, "filler_4", nil, nil)
+	_, _ = forgedLedger.AddNode(NodeDataAsset, "filler_5", nil, nil)
+	forgedRaw, _ := forgedLedger.ExportJSON()
+	if _, err := ImportVerifiedJSON(forgedRaw, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("whole-chain rewrite bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 2. Tail truncation attack (strip REVOKED_BY + revocation node and rewrite HeadHash & EntryCount
+	// to Seq=3 pre-revocation snapshot) against pinned cpAfterRevoke.
+	if _, err := ImportVerifiedJSON(rawBeforeRevoke, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("tail truncation bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 3. Rollback attack: attacker replays genuinely signed older checkpoint cpBeforeRevoke + rawBeforeRevoke
+	// against verifier holding watermark cpAfterRevoke.
+	if _, err := ImportVerifiedAdvanceJSON(rawBeforeRevoke, cpAfterRevoke, cpBeforeRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("checkpoint rollback bypassed ImportVerifiedAdvanceJSON: %v", err)
+	}
+
+	// 4. Split-view / history fork attack: even if a compromised signer signs forgedLedger at Seq=5,
+	// VerifyTrustedPrefix against earlier pinned cpBeforeRevoke catches the prefix divergence at Seq=3!
+	cpForked, _ := forgedLedger.SignCheckpoint(priv)
+	if _, err := ImportVerifiedAdvanceJSON(forgedRaw, cpBeforeRevoke, cpForked, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("forked history bypassed prefix check: %v", err)
+	}
+
+	// 5. Unsigned trailing append attack: attacker appends extra node to valid ledger without new checkpoint.
+	_, _ = verified.AddNode(NodeDataAsset, "unsigned_append", nil, nil)
+	rawUnsignedTail, _ := verified.ExportJSON()
+	if _, err := ImportVerifiedJSON(rawUnsignedTail, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("unsigned tail append bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 6. Wrong public key or attacker-signed checkpoint rejected.
+	cpAttacker, _ := forgedLedger.SignCheckpoint(otherPriv)
+	if _, err := ImportVerifiedJSON(forgedRaw, cpAttacker, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("attacker-signed checkpoint bypassed ImportVerifiedJSON: %v", err)
+	}
+	if _, err := ImportVerifiedJSON(rawAfterRevoke, cpAfterRevoke, otherPub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("wrong verifier key bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 7. Node array reordering in JSON snapshot rejected even with intact hashes.
+	var reorderedSnap Snapshot
+	_ = json.Unmarshal(rawAfterRevoke, &reorderedSnap)
+	reorderedSnap.Nodes[0], reorderedSnap.Nodes[1] = reorderedSnap.Nodes[1], reorderedSnap.Nodes[0]
+	reorderedBytes, _ := json.Marshal(reorderedSnap)
+	if _, err := ImportVerifiedJSON(reorderedBytes, cpAfterRevoke, pub); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("node reordering bypassed ImportVerifiedJSON: %v", err)
+	}
+
+	// 8. In-memory clearing of l.revoked index caught by VerifyIntegrity.
+	clear(l.revoked)
+	if err := l.VerifyIntegrity(); !errors.Is(err, ErrTamperDetected) {
+		t.Fatalf("in-memory revoked-index clear bypassed VerifyIntegrity: %v", err)
+	}
+}
+
 
 
