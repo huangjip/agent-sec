@@ -583,6 +583,48 @@ func TestRecordLeaseRevocationAndIsRevoked(t *testing.T) {
 	}
 }
 
+func TestDeferredRevocationFlushedOnFailedBlastRadiusCallback(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	l := New()
+	asset, _ := l.AddNode(NodeDataAsset, "passport", nil, nil)
+	leaseNode, _ := l.AddNode(NodeLease, "lease_cb_fail", []string{asset.ID}, map[string]string{
+		"lease_id":    "lease_cb_fail",
+		"target_sink": "mcp://flaky-sink",
+	})
+	_, _ = l.AddEdge(asset.ID, leaseNode.ID, EdgeComputedBy, nil)
+
+	sentinel := errors.New("callback failed after local revoke")
+	_, err := l.RevokeBlastRadius("mcp://flaky-sink", "batch", func(leaseID string) error {
+		if rErr := l.RecordLeaseRevocation(leaseNode.ID, leaseID, "direct"); rErr != nil {
+			t.Fatalf("RecordLeaseRevocation inside callback: %v", rErr)
+		}
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("expected sentinel error, got %v", err)
+	}
+	if !l.IsRevoked(leaseNode.ID) {
+		t.Fatalf("expected deferred revocation to flush on callback failure")
+	}
+	br := l.BlastRadius("mcp://flaky-sink")
+	if len(br.ActiveLeases) != 0 || len(br.RevokedLeases) != 1 {
+		t.Fatalf("BlastRadius active=%d revoked=%d, want 0 and 1", len(br.ActiveLeases), len(br.RevokedLeases))
+	}
+	if err := l.VerifyIntegrity(); err != nil {
+		t.Fatalf("VerifyIntegrity: %v", err)
+	}
+	cp, err := l.SignCheckpoint(priv)
+	if err != nil {
+		t.Fatalf("SignCheckpoint: %v", err)
+	}
+	raw, _ := l.ExportJSON()
+	imported, err := ImportVerifiedJSON(raw, cp, pub)
+	if err != nil || !imported.IsRevoked(leaseNode.ID) {
+		t.Fatalf("ImportVerifiedJSON missing flushed REVOKED_BY edge: err=%v", err)
+	}
+}
+
+
 
 
 

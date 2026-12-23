@@ -101,30 +101,37 @@ type RevocationReport struct {
 	AffectedAssets   []string `json:"affected_assets"`
 }
 
+type deferredRevoke struct {
+	leaseID string
+	reason  string
+}
+
 // Ledger is a thread-safe, tamper-evident content-addressed provenance DAG.
 type Ledger struct {
-	mu            sync.RWMutex
-	seq           uint64
-	headHash      string
-	nodes         map[string]*Node
-	order         []string
-	edges         []*Edge
-	outAdj        map[string][]*Edge
-	inAdj         map[string][]*Edge
-	revoked       map[string]bool   // lease node ID -> revoked
-	pendingRevoke map[string]int    // lease node ID -> active RevokeBlastRadius callback count
-	sinks         map[string]string // sink label -> first Sink node ID
+	mu             sync.RWMutex
+	seq            uint64
+	headHash       string
+	nodes          map[string]*Node
+	order          []string
+	edges          []*Edge
+	outAdj         map[string][]*Edge
+	inAdj          map[string][]*Edge
+	revoked        map[string]bool           // lease node ID -> revoked
+	pendingRevoke  map[string]int            // lease node ID -> active RevokeBlastRadius count
+	deferredRevoke map[string]deferredRevoke // lease node ID -> direct revocation awaiting batch completion
+	sinks          map[string]string         // sink label -> first Sink node ID
 }
 
 // New creates an empty provenance DAG ledger.
 func New() *Ledger {
 	return &Ledger{
-		nodes:         make(map[string]*Node),
-		outAdj:        make(map[string][]*Edge),
-		inAdj:         make(map[string][]*Edge),
-		revoked:       make(map[string]bool),
-		pendingRevoke: make(map[string]int),
-		sinks:         make(map[string]string),
+		nodes:          make(map[string]*Node),
+		outAdj:         make(map[string][]*Edge),
+		inAdj:          make(map[string][]*Edge),
+		revoked:        make(map[string]bool),
+		pendingRevoke:  make(map[string]int),
+		deferredRevoke: make(map[string]deferredRevoke),
+		sinks:          make(map[string]string),
 	}
 }
 
@@ -292,29 +299,29 @@ func (l *Ledger) addEdgeLocked(from, to string, edgeType EdgeType, meta map[stri
 	return cloneEdge(e), nil
 }
 
-// IsRevoked reports whether nodeID has been marked revoked by a REVOKED_BY edge in the ledger.
+// IsRevoked reports whether nodeID has been marked revoked by a REVOKED_BY edge in the ledger
+// (or has an accepted direct revocation awaiting pending RevokeBlastRadius completion).
 func (l *Ledger) IsRevoked(nodeID string) bool {
 	if nodeID == "" {
 		return false
 	}
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return l.revoked[nodeID]
+	_, deferred := l.deferredRevoke[nodeID]
+	return l.revoked[nodeID] || deferred
 }
 
-// RecordLeaseRevocation appends a single-lease revocation event node and REVOKED_BY edge if
-// leaseNodeID is not already revoked or currently undergoing batch revocation in RevokeBlastRadius.
-func (l *Ledger) RecordLeaseRevocation(leaseNodeID, leaseID, reason string) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if _, ok := l.nodes[leaseNodeID]; !ok {
+func (l *Ledger) appendSingleLeaseRevocationLocked(leaseNodeID, leaseID, reason string) error {
+	n, ok := l.nodes[leaseNodeID]
+	if !ok {
 		return fmt.Errorf("%w: %s", ErrNodeNotFound, leaseNodeID)
 	}
-	if l.revoked[leaseNodeID] || l.pendingRevoke[leaseNodeID] > 0 {
+	if l.revoked[leaseNodeID] {
+		delete(l.deferredRevoke, leaseNodeID)
 		return nil
 	}
 	if leaseID == "" {
-		leaseID = l.nodes[leaseNodeID].Label
+		leaseID = n.Label
 	}
 	revNode, err := l.addNodeLocked(NodeQuery, "revoke:"+leaseID, []string{leaseNodeID}, map[string]string{
 		"action":   "lease_revocation",
@@ -324,11 +331,55 @@ func (l *Ledger) RecordLeaseRevocation(leaseNodeID, leaseID, reason string) erro
 	if err != nil {
 		return err
 	}
-	_, err = l.addEdgeLocked(leaseNodeID, revNode.ID, EdgeRevokedBy, map[string]string{
+	if _, err := l.addEdgeLocked(leaseNodeID, revNode.ID, EdgeRevokedBy, map[string]string{
 		"reason":   reason,
 		"lease_id": leaseID,
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	delete(l.deferredRevoke, leaseNodeID)
+	return nil
+}
+
+func (l *Ledger) releasePendingRevokeLocked(leaseNodeID string) error {
+	l.pendingRevoke[leaseNodeID]--
+	if l.pendingRevoke[leaseNodeID] > 0 {
+		return nil
+	}
+	delete(l.pendingRevoke, leaseNodeID)
+	if l.revoked[leaseNodeID] {
+		delete(l.deferredRevoke, leaseNodeID)
+		return nil
+	}
+	if def, ok := l.deferredRevoke[leaseNodeID]; ok {
+		return l.appendSingleLeaseRevocationLocked(leaseNodeID, def.leaseID, def.reason)
+	}
+	return nil
+}
+
+// RecordLeaseRevocation appends a single-lease revocation event node and REVOKED_BY edge if
+// leaseNodeID is not already revoked. If leaseNodeID is currently inside a RevokeBlastRadius
+// batch, the revocation is recorded in deferredRevoke and flushed automatically if the batch fails.
+func (l *Ledger) RecordLeaseRevocation(leaseNodeID, leaseID, reason string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n, ok := l.nodes[leaseNodeID]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNodeNotFound, leaseNodeID)
+	}
+	if l.revoked[leaseNodeID] {
+		return nil
+	}
+	if leaseID == "" {
+		leaseID = n.Label
+	}
+	if l.pendingRevoke[leaseNodeID] > 0 {
+		if _, exists := l.deferredRevoke[leaseNodeID]; !exists {
+			l.deferredRevoke[leaseNodeID] = deferredRevoke{leaseID: leaseID, reason: reason}
+		}
+		return nil
+	}
+	return l.appendSingleLeaseRevocationLocked(leaseNodeID, leaseID, reason)
 }
 
 // GetOrCreateSink returns an existing Sink node with the given label, or creates one atomically.
@@ -678,7 +729,8 @@ func (l *Ledger) BlastRadius(sinkOrSessionID string) BlastRadiusReport {
 		case NodeCredential:
 			report.Credentials = append(report.Credentials, cloneNode(n))
 		case NodeLease:
-			if l.revoked[id] {
+			_, deferred := l.deferredRevoke[id]
+			if l.revoked[id] || deferred {
 				report.RevokedLeases = append(report.RevokedLeases, cloneNode(n))
 			} else {
 				report.ActiveLeases = append(report.ActiveLeases, cloneNode(n))
@@ -719,19 +771,18 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 		if leaseID == "" {
 			leaseID = leaseNode.Label
 		}
+		l.mu.Lock()
+		l.pendingRevoke[leaseNode.ID]++
+		l.mu.Unlock()
+
 		if revokeFn != nil {
-			l.mu.Lock()
-			l.pendingRevoke[leaseNode.ID]++
-			l.mu.Unlock()
-			err := revokeFn(leaseID)
-			l.mu.Lock()
-			l.pendingRevoke[leaseNode.ID]--
-			if l.pendingRevoke[leaseNode.ID] <= 0 {
-				delete(l.pendingRevoke, leaseNode.ID)
-			}
-			l.mu.Unlock()
-			if err != nil {
+			if err := revokeFn(leaseID); err != nil {
 				errs = append(errs, fmt.Errorf("revoke lease %s: %w", leaseID, err))
+				l.mu.Lock()
+				if fErr := l.releasePendingRevokeLocked(leaseNode.ID); fErr != nil {
+					errs = append(errs, fErr)
+				}
+				l.mu.Unlock()
 				continue
 			}
 		}
@@ -743,26 +794,38 @@ func (l *Ledger) RevokeBlastRadius(sinkOrSessionID, reason string, revokeFn func
 		return rep, errors.Join(errs...)
 	}
 
-	revNode, err := l.AddNode(NodeQuery, "revoke:"+sinkOrSessionID, parentIDs, map[string]string{
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	revNode, err := l.addNodeLocked(NodeQuery, "revoke:"+sinkOrSessionID, parentIDs, map[string]string{
 		"action": "blast_radius_revocation",
 		"target": sinkOrSessionID,
 		"reason": reason,
 	})
 	if err != nil {
 		errs = append(errs, err)
+		for _, s := range succeeded {
+			if fErr := l.releasePendingRevokeLocked(s.nodeID); fErr != nil {
+				errs = append(errs, fErr)
+			}
+		}
 		return rep, errors.Join(errs...)
 	}
 	rep.RevocationNodeID = revNode.ID
 
 	for _, s := range succeeded {
-		if _, err := l.AddEdge(s.nodeID, revNode.ID, EdgeRevokedBy, map[string]string{
+		if _, err := l.addEdgeLocked(s.nodeID, revNode.ID, EdgeRevokedBy, map[string]string{
 			"reason":   reason,
 			"lease_id": s.leaseID,
 		}); err != nil {
 			errs = append(errs, err)
-			continue
+		} else {
+			delete(l.deferredRevoke, s.nodeID)
+			rep.RevokedLeaseIDs = append(rep.RevokedLeaseIDs, s.leaseID)
 		}
-		rep.RevokedLeaseIDs = append(rep.RevokedLeaseIDs, s.leaseID)
+		if fErr := l.releasePendingRevokeLocked(s.nodeID); fErr != nil {
+			errs = append(errs, fErr)
+		}
 	}
 	return rep, errors.Join(errs...)
 }

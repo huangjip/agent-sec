@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -530,9 +532,24 @@ func TestLeaseManagerEvictsExpiredNonces(t *testing.T) {
 			len(lm.usedRedeemNonces), len(lm.usedVerifyNonces))
 	}
 
-	// Advance past DefaultMaxKBAge + maxClockSkew + 2s: next operation opportunistically prunes all 8 stale nonces,
-	// while replays of firstProof / firstPres remain rejected by iat freshness.
-	tLater := t0.Add(DefaultMaxKBAge + maxClockSkew + 2*time.Second)
+	// At t0 + DefaultMaxKBAge + maxClockSkew + 1s (331s), nonces MUST still be retained (retention = 360s).
+	tMid := t0.Add(DefaultMaxKBAge + maxClockSkew + time.Second)
+	midProof, _ := SignSinkProof(sinkPriv, lease.LeaseID, "airline.com", "mid_nonce", tMid)
+	midPres, err := lm.RedeemLease(lease.LeaseID, midProof, tMid)
+	if err != nil {
+		t.Fatalf("RedeemLease mid: %v", err)
+	}
+	if _, err := lm.VerifyPresentation(midPres, issuer.PubKey, "airline.com", "mid_nonce", tMid); err != nil {
+		t.Fatalf("VerifyPresentation mid: %v", err)
+	}
+	if len(lm.usedRedeemNonces) != 9 || len(lm.usedVerifyNonces) != 9 {
+		t.Fatalf("nonces evicted prematurely at 331s (want 9 each), got redeem=%d verify=%d",
+			len(lm.usedRedeemNonces), len(lm.usedVerifyNonces))
+	}
+
+	// Advance past DefaultMaxKBAge + 2*maxClockSkew + 2s (362s): next operation prunes the 8 t0 nonces
+	// (retaining mid_nonce from 331s and fresh_nonce from 362s), while replays of firstProof / firstPres remain rejected.
+	tLater := t0.Add(DefaultMaxKBAge + 2*maxClockSkew + 2*time.Second)
 	freshProof, _ := SignSinkProof(sinkPriv, lease.LeaseID, "airline.com", "fresh_nonce", tLater)
 	freshPres, err := lm.RedeemLease(lease.LeaseID, freshProof, tLater)
 	if err != nil {
@@ -541,8 +558,8 @@ func TestLeaseManagerEvictsExpiredNonces(t *testing.T) {
 	if _, err := lm.VerifyPresentation(freshPres, issuer.PubKey, "airline.com", "fresh_nonce", tLater); err != nil {
 		t.Fatalf("VerifyPresentation fresh: %v", err)
 	}
-	if len(lm.usedRedeemNonces) != 1 || len(lm.usedVerifyNonces) != 1 {
-		t.Fatalf("expected expired nonces to be evicted (want 1 each), got redeem=%d verify=%d",
+	if len(lm.usedRedeemNonces) != 2 || len(lm.usedVerifyNonces) != 2 {
+		t.Fatalf("expected 8 expired t0 nonces to be evicted (want 2 active), got redeem=%d verify=%d",
 			len(lm.usedRedeemNonces), len(lm.usedVerifyNonces))
 	}
 	if _, err := lm.RedeemLease(lease.LeaseID, firstProof, tLater); !errors.Is(err, ErrSinkAuthFailed) {
@@ -552,4 +569,264 @@ func TestLeaseManagerEvictsExpiredNonces(t *testing.T) {
 		t.Fatalf("stale KB-JWT after eviction must still fail iat check: %v", err)
 	}
 }
+
+func TestClockSkewTickPassiveWireReplayClosedUnderRace(t *testing.T) {
+	const trials = 50
+	baseT0 := time.Unix(1_750_000_000, 0).UTC()
+
+	for trial := 0; trial < trials; trial++ {
+		l := ledger.New()
+		issuer, err := NewIssuer("enclave.local", l)
+		if err != nil {
+			t.Fatalf("NewIssuer: %v", err)
+		}
+		holderPub, holderPriv, _ := ed25519.GenerateKey(rand.Reader)
+		cred, err := issuer.IssueBound("alice", holderPub, "airline.com", map[string]any{"age_over_21": true}, 2*time.Hour, nil)
+		if err != nil {
+			t.Fatalf("IssueBound: %v", err)
+		}
+
+		lm := NewLeaseManager(l)
+		sinkPub, sinkPriv, _ := ed25519.GenerateKey(rand.Reader)
+		_ = lm.RegisterSink("airline.com", sinkPub)
+
+		t0 := baseT0.Add(time.Duration(trial) * time.Minute)
+		skewedMintTime := t0.Add(maxClockSkew) // iat = t0 + 30s (valid within +30s maxClockSkew)
+
+		// 1. Presentation minted with +30s clock skew and legitimately verified ONCE at t0.
+		skewedPres, err := cred.PresentWithKB([]string{"age_over_21"}, holderPriv, "airline.com", "wire_nonce_1", skewedMintTime)
+		if err != nil {
+			t.Fatalf("PresentWithKB: %v", err)
+		}
+		if _, err := lm.VerifyPresentation(skewedPres, issuer.PubKey, "airline.com", "wire_nonce_1", t0); err != nil {
+			t.Fatalf("initial VerifyPresentation at t0 failed: %v", err)
+		}
+
+		// Fresh benign presentation arriving across the 2ms clock tick at t0 + 331.001s.
+		tBeforeTick := t0.Add(330*time.Second + 999*time.Millisecond) // Unix = t0 + 330
+		tAfterTick := t0.Add(331*time.Second + 1*time.Millisecond)    // Unix = t0 + 331
+		freshPres, err := cred.PresentWithKB([]string{"age_over_21"}, holderPriv, "airline.com", "benign_tick_nonce", tAfterTick)
+		if err != nil {
+			t.Fatalf("PresentWithKB fresh: %v", err)
+		}
+
+		var replayAccepts atomic.Int32
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, err := lm.VerifyPresentation(skewedPres, issuer.PubKey, "airline.com", "wire_nonce_1", tBeforeTick); err == nil {
+				replayAccepts.Add(1)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _ = lm.VerifyPresentation(freshPres, issuer.PubKey, "airline.com", "benign_tick_nonce", tAfterTick)
+		}()
+		close(start)
+		wg.Wait()
+
+		if got := replayAccepts.Load(); got != 0 {
+			t.Fatalf("trial %d: passive wire replay of +30s skewed SD-JWT+KB succeeded across 2ms tick (%d accepts)", trial, got)
+		}
+		// Sequential post-tick replay at t0 + 330.999s and t0 + 331.001s must also fail closed.
+		if _, err := lm.VerifyPresentation(skewedPres, issuer.PubKey, "airline.com", "wire_nonce_1", tBeforeTick); err == nil {
+			t.Fatalf("trial %d: post-tick replay at t0+330.999s succeeded", trial)
+		}
+
+		// 2. SinkProof minted with +30s clock skew and redeemed ONCE at t0; race across t0+330.999s vs t0+331.001s
+		//    and sequential replay at t0+331s must NEVER double-redeem or increment lease.Uses beyond legitimate calls.
+		lease, err := lm.IssueLeaseWithHolder(cred, holderPriv, "airline.com", "sess_race", []string{"age_over_21"}, time.Hour, 5)
+		if err != nil {
+			t.Fatalf("IssueLeaseWithHolder: %v", err)
+		}
+		lm2 := NewLeaseManager(l)
+		_ = lm2.RegisterSink("airline.com", sinkPub)
+		lease2, err := lm2.IssueLeaseWithHolder(cred, holderPriv, "airline.com", "sess_race2", []string{"age_over_21"}, time.Hour, 5)
+		if err != nil {
+			t.Fatalf("IssueLeaseWithHolder 2: %v", err)
+		}
+		_ = lease
+
+		skewedProof, err := SignSinkProof(sinkPriv, lease2.LeaseID, "airline.com", "sink_wire_1", skewedMintTime)
+		if err != nil {
+			t.Fatalf("SignSinkProof skewed: %v", err)
+		}
+		if _, err := lm2.RedeemLease(lease2.LeaseID, skewedProof, t0); err != nil {
+			t.Fatalf("initial RedeemLease at t0 failed: %v", err)
+		}
+		benignProof, err := SignSinkProof(sinkPriv, lease2.LeaseID, "airline.com", "sink_benign_tick", tAfterTick)
+		if err != nil {
+			t.Fatalf("SignSinkProof benign: %v", err)
+		}
+
+		var sinkReplayAccepts atomic.Int32
+		start2 := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start2
+			if _, err := lm2.RedeemLease(lease2.LeaseID, skewedProof, tBeforeTick); err == nil {
+				sinkReplayAccepts.Add(1)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start2
+			if _, err := lm2.RedeemLease(lease2.LeaseID, benignProof, tAfterTick); err != nil {
+				t.Errorf("benign RedeemLease at tAfterTick failed: %v", err)
+			}
+		}()
+		close(start2)
+		wg.Wait()
+
+		if got := sinkReplayAccepts.Load(); got != 0 {
+			t.Fatalf("trial %d: SinkProof passive replay succeeded across 2ms tick (%d accepts)", trial, got)
+		}
+		if _, err := lm2.RedeemLease(lease2.LeaseID, skewedProof, t0.Add(331*time.Second)); !errors.Is(err, ErrSinkAuthFailed) {
+			t.Fatalf("trial %d: SinkProof replay at t0+331s want ErrSinkAuthFailed, got %v", trial, err)
+		}
+		snap, _ := lm2.GetLease(lease2.LeaseID)
+		if snap.Uses != 2 { // 1 initial at t0 + 1 benignProof at tAfterTick; 0 replays!
+			t.Fatalf("trial %d: lease.Uses = %d, want exactly 2", trial, snap.Uses)
+		}
+
+		// 3. Advance past actual eviction (t0 + 392s > (t0 + 30s) + 360s) so wire_nonce_1 & sink_wire_1 are evicted,
+		//    then verify neither forward replay nor backward-clock-jump replay (t0 + 330s) can pass.
+		tEvict := t0.Add(392 * time.Second)
+		evictPres, _ := cred.PresentWithKB([]string{"age_over_21"}, holderPriv, "airline.com", "evict_trigger", tEvict)
+		if _, err := lm.VerifyPresentation(evictPres, issuer.PubKey, "airline.com", "evict_trigger", tEvict); err != nil {
+			t.Fatalf("trial %d: evictPres failed: %v", trial, err)
+		}
+		if _, err := lm.VerifyPresentation(skewedPres, issuer.PubKey, "airline.com", "wire_nonce_1", tBeforeTick); !errors.Is(err, ErrInvalidNonce) {
+			t.Fatalf("trial %d: backward-clock replay after eviction want ErrInvalidNonce, got %v", trial, err)
+		}
+		evictProof, _ := SignSinkProof(sinkPriv, lease2.LeaseID, "airline.com", "sink_evict_trigger", tEvict)
+		if _, err := lm2.RedeemLease(lease2.LeaseID, evictProof, tEvict); err != nil {
+			t.Fatalf("trial %d: evictProof failed: %v", trial, err)
+		}
+		if _, err := lm2.RedeemLease(lease2.LeaseID, skewedProof, tBeforeTick); !errors.Is(err, ErrSinkAuthFailed) {
+			t.Fatalf("trial %d: backward-clock SinkProof replay after eviction want ErrSinkAuthFailed, got %v", trial, err)
+		}
+	}
+}
+
+func TestDeferredRevokeFlushedWhenRevokeBlastRadiusCallbackFails(t *testing.T) {
+	cpPub, cpPriv, _ := ed25519.GenerateKey(rand.Reader)
+
+	// Case (a): revokeFn calls lm.RevokeLease(id, "direct") (succeeding in lm), then returns an error.
+	t.Run("callback_revokes_in_lm_then_returns_error", func(t *testing.T) {
+		l := ledger.New()
+		issuer, _ := NewIssuer("enclave.local", l)
+		cred, _ := issuer.Issue("alice", map[string]any{"age_over_21": true}, time.Hour, nil)
+		lm := NewLeaseManager(l)
+		sinkPub, _, _ := ed25519.GenerateKey(rand.Reader)
+		_ = lm.RegisterSink("airline.com", sinkPub)
+
+		lease, err := lm.IssueLease(cred, "airline.com", "sess_fail_cb", []string{"age_over_21"}, 15*time.Minute, 2)
+		if err != nil {
+			t.Fatalf("IssueLease: %v", err)
+		}
+
+		cbSentinel := errors.New("downstream webhook notify failed")
+		_, revErr := l.RevokeBlastRadius("airline.com", "compromised", func(id string) error {
+			if err := lm.RevokeLease(id, "direct revoke before error"); err != nil {
+				return err
+			}
+			return cbSentinel
+		})
+		if !errors.Is(revErr, cbSentinel) {
+			t.Fatalf("expected callback error %v, got %v", cbSentinel, revErr)
+		}
+		if !lm.IsRevoked(lease.LeaseID) || !l.IsRevoked(lease.LedgerNodeID) {
+			t.Fatalf("split-brain after failing callback: lm.IsRevoked=%v l.IsRevoked=%v",
+				lm.IsRevoked(lease.LeaseID), l.IsRevoked(lease.LedgerNodeID))
+		}
+		br := l.BlastRadius("airline.com")
+		if len(br.ActiveLeases) != 0 || len(br.RevokedLeases) != 1 {
+			t.Fatalf("BlastRadius active=%d revoked=%d, want 0 and 1", len(br.ActiveLeases), len(br.RevokedLeases))
+		}
+		if err := l.VerifyIntegrity(); err != nil {
+			t.Fatalf("VerifyIntegrity: %v", err)
+		}
+		cp, err := l.SignCheckpoint(cpPriv)
+		if err != nil {
+			t.Fatalf("SignCheckpoint: %v", err)
+		}
+		raw, _ := l.ExportJSON()
+		imported, err := ledger.ImportVerifiedJSON(raw, cp, cpPub)
+		if err != nil || !imported.IsRevoked(lease.LedgerNodeID) {
+			t.Fatalf("signed snapshot missing REVOKED_BY edge: err=%v", err)
+		}
+	})
+
+	// Case (b): concurrent direct lm.RevokeLease while RevokeBlastRadius's revokeFn is in-flight and fails.
+	t.Run("concurrent_direct_revoke_during_failing_callback", func(t *testing.T) {
+		for iter := 0; iter < 20; iter++ {
+			l := ledger.New()
+			issuer, _ := NewIssuer("enclave.local", l)
+			cred, _ := issuer.Issue("alice", map[string]any{"age_over_21": true}, time.Hour, nil)
+			lm := NewLeaseManager(l)
+			sinkPub, _, _ := ed25519.GenerateKey(rand.Reader)
+			_ = lm.RegisterSink("hotel.com", sinkPub)
+
+			lease, err := lm.IssueLease(cred, "hotel.com", "sess_race_cb", []string{"age_over_21"}, 15*time.Minute, 2)
+			if err != nil {
+				t.Fatalf("IssueLease: %v", err)
+			}
+
+			inCallback := make(chan struct{})
+			allowCallbackFail := make(chan struct{})
+			cbErrCh := make(chan error, 1)
+
+			go func() {
+				_, err := l.RevokeBlastRadius("hotel.com", "batch attempt", func(_ string) error {
+					close(inCallback)
+					<-allowCallbackFail
+					return errors.New("rpc timeout")
+				})
+				cbErrCh <- err
+			}()
+
+			<-inCallback
+			if err := lm.RevokeLease(lease.LeaseID, "concurrent operator revoke"); err != nil {
+				t.Fatalf("concurrent RevokeLease: %v", err)
+			}
+			// Even before revokeFn finishes, both LeaseManager and Ledger report the lease revoked!
+			if !lm.IsRevoked(lease.LeaseID) || !l.IsRevoked(lease.LedgerNodeID) {
+				t.Fatalf("mid-callback split-brain: lm=%v ledger=%v",
+					lm.IsRevoked(lease.LeaseID), l.IsRevoked(lease.LedgerNodeID))
+			}
+			close(allowCallbackFail)
+			if err := <-cbErrCh; err == nil {
+				t.Fatalf("expected RevokeBlastRadius error")
+			}
+
+			if !l.IsRevoked(lease.LedgerNodeID) {
+				t.Fatalf("iter %d: l.IsRevoked false after failing RevokeBlastRadius", iter)
+			}
+			br := l.BlastRadius("hotel.com")
+			if len(br.ActiveLeases) != 0 || len(br.RevokedLeases) != 1 {
+				t.Fatalf("iter %d: BlastRadius active=%d revoked=%d, want 0 and 1",
+					iter, len(br.ActiveLeases), len(br.RevokedLeases))
+			}
+			if err := l.VerifyIntegrity(); err != nil {
+				t.Fatalf("iter %d: VerifyIntegrity failed: %v", iter, err)
+			}
+			cp, err := l.SignCheckpoint(cpPriv)
+			if err != nil {
+				t.Fatalf("iter %d: SignCheckpoint: %v", iter, err)
+			}
+			raw, _ := l.ExportJSON()
+			imported, err := ledger.ImportVerifiedJSON(raw, cp, cpPub)
+			if err != nil || !imported.IsRevoked(lease.LedgerNodeID) {
+				t.Fatalf("iter %d: imported snapshot missing REVOKED_BY: err=%v", iter, err)
+			}
+		}
+	})
+}
+
 

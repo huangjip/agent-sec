@@ -129,6 +129,8 @@ type VerifiedPresentation struct {
 	IssuedAt  int64             `json:"iat"`
 	ExpiresAt int64             `json:"exp"`
 	Claims    map[string]any    `json:"claims"`
+
+	kbIat int64
 }
 
 func randomSalt() (string, error) {
@@ -682,6 +684,7 @@ func VerifyPresentationWithRevocation(
 		IssuedAt:  pay.Iat,
 		ExpiresAt: pay.Exp,
 		Claims:    disclosed,
+		kbIat:     kbPay.Iat,
 	}, nil
 }
 
@@ -762,7 +765,11 @@ type Lease struct {
 
 type nonceKey struct{ aud, nonce string }
 
-const nonceRetentionSecs = int64((DefaultMaxKBAge + maxClockSkew) / time.Second)
+const (
+	maxKBAgeSecs       = int64(DefaultMaxKBAge / time.Second)
+	maxClockSkewSecs   = int64(maxClockSkew / time.Second)
+	nonceRetentionSecs = int64((DefaultMaxKBAge + 2*maxClockSkew) / time.Second)
+)
 
 // LeaseManager issues, authenticates, redeems, verifies, and revokes capability leases.
 type LeaseManager struct {
@@ -773,6 +780,7 @@ type LeaseManager struct {
 	sinkKeys           map[string]ed25519.PublicKey
 	usedRedeemNonces   map[nonceKey]int64
 	usedVerifyNonces   map[nonceKey]int64
+	maxObservedUnix    int64
 	lastNoncePruneUnix int64
 }
 
@@ -788,33 +796,46 @@ func NewLeaseManager(l *ledger.Ledger) *LeaseManager {
 	}
 }
 
-func (lm *LeaseManager) pruneExpiredNoncesLocked(nowUnix int64) {
-	if nowUnix == lm.lastNoncePruneUnix {
-		return
+// effectiveClockLocked validates caller clock monotonicity (rejecting backward jumps beyond
+// maxClockSkew) and verifies iat freshness against both nowUnix and the monotonic watermark.
+func (lm *LeaseManager) effectiveClockLocked(nowUnix, iat int64) (int64, bool) {
+	if nowUnix <= 0 || iat <= 0 {
+		return 0, false
 	}
-	lm.lastNoncePruneUnix = nowUnix
+	if lm.maxObservedUnix > 0 && nowUnix+maxClockSkewSecs < lm.maxObservedUnix {
+		return 0, false
+	}
+	effectiveNow := max(nowUnix, lm.maxObservedUnix)
+	if iat > nowUnix+maxClockSkewSecs || effectiveNow-iat > maxKBAgeSecs {
+		return 0, false
+	}
+	return effectiveNow, true
+}
+
+func (lm *LeaseManager) advanceClockAndPruneLocked(nowUnix int64) int64 {
+	if nowUnix > lm.maxObservedUnix {
+		lm.maxObservedUnix = nowUnix
+	}
+	if lm.maxObservedUnix <= lm.lastNoncePruneUnix {
+		return lm.maxObservedUnix
+	}
+	lm.lastNoncePruneUnix = lm.maxObservedUnix
 	for k, ts := range lm.usedRedeemNonces {
-		if nowUnix-ts > nonceRetentionSecs {
+		if lm.maxObservedUnix-ts > nonceRetentionSecs {
 			delete(lm.usedRedeemNonces, k)
 		}
 	}
 	for k, ts := range lm.usedVerifyNonces {
-		if nowUnix-ts > nonceRetentionSecs {
+		if lm.maxObservedUnix-ts > nonceRetentionSecs {
 			delete(lm.usedVerifyNonces, k)
 		}
 	}
+	return lm.maxObservedUnix
 }
 
-func nonceActiveLocked(m map[nonceKey]int64, nk nonceKey, nowUnix int64) bool {
+func nonceActiveAtLocked(m map[nonceKey]int64, nk nonceKey, refUnix int64) bool {
 	ts, exists := m[nk]
-	if !exists {
-		return false
-	}
-	if nowUnix-ts > nonceRetentionSecs {
-		delete(m, nk)
-		return false
-	}
-	return true
+	return exists && refUnix-ts <= nonceRetentionSecs
 }
 
 // RegisterSink pins an external sink's Ed25519 public key for authenticated lease redemption.
@@ -968,31 +989,31 @@ func (lm *LeaseManager) isLeaseRevokedLocked(l *Lease) bool {
 	return lm.ledger != nil && l.LedgerNodeID != "" && lm.ledger.IsRevoked(l.LedgerNodeID)
 }
 
-func (lm *LeaseManager) verifySinkProofLocked(leaseID string, proof SinkProof, now time.Time) error {
+func (lm *LeaseManager) verifySinkProofLocked(leaseID string, proof SinkProof, now time.Time) (int64, error) {
 	if leaseID == "" || proof.LeaseID != leaseID || proof.SinkID == "" || proof.VerifierNonce == "" ||
 		hasNullByte(proof.LeaseID, proof.SinkID, proof.VerifierNonce) {
-		return ErrSinkAuthFailed
+		return 0, ErrSinkAuthFailed
 	}
 	sinkPub, ok := lm.sinkKeys[proof.SinkID]
 	if !ok || len(sinkPub) != ed25519.PublicKeySize {
-		return ErrSinkAuthFailed
+		return 0, ErrSinkAuthFailed
 	}
 	nowUnix := now.UTC().Unix()
-	if proof.Iat <= 0 || proof.Iat > nowUnix+int64(maxClockSkew.Seconds()) || nowUnix-proof.Iat > int64(DefaultMaxKBAge.Seconds()) {
-		return ErrSinkAuthFailed
+	effectiveNow, ok := lm.effectiveClockLocked(nowUnix, proof.Iat)
+	if !ok {
+		return 0, ErrSinkAuthFailed
 	}
 	sigBytes, err := base64.RawURLEncoding.DecodeString(proof.Sig)
 	if err != nil || len(sigBytes) != ed25519.SignatureSize {
-		return ErrSinkAuthFailed
+		return 0, ErrSinkAuthFailed
 	}
 	if !ed25519.Verify(sinkPub, sinkProofMessage(proof.LeaseID, proof.SinkID, proof.VerifierNonce, proof.Iat), sigBytes) {
-		return ErrSinkAuthFailed
+		return 0, ErrSinkAuthFailed
 	}
-	lm.pruneExpiredNoncesLocked(nowUnix)
-	if nonceActiveLocked(lm.usedRedeemNonces, nonceKey{proof.SinkID, proof.VerifierNonce}, nowUnix) {
-		return ErrSinkAuthFailed
+	if nonceActiveAtLocked(lm.usedRedeemNonces, nonceKey{proof.SinkID, proof.VerifierNonce}, effectiveNow) {
+		return 0, ErrSinkAuthFailed
 	}
-	return nil
+	return effectiveNow, nil
 }
 
 // RedeemLease verifies cryptographic sink authentication (SinkProof), sink binding, revocation,
@@ -1002,7 +1023,8 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
 
-	if err := lm.verifySinkProofLocked(leaseID, proof, now); err != nil {
+	effectiveNow, err := lm.verifySinkProofLocked(leaseID, proof, now)
+	if err != nil {
 		return "", err
 	}
 	lease, ok := lm.leases[leaseID]
@@ -1020,11 +1042,13 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 		return "", fmt.Errorf("%w: %s (%s)", ErrLeaseRevoked, leaseID, reason)
 	}
 	nowUTC := now.UTC()
-	if lease.cred == nil || lease.cred.exp <= 0 || nowUTC.Unix() >= lease.cred.exp {
+	if lease.cred == nil || lease.cred.exp <= 0 || effectiveNow >= lease.cred.exp {
 		return "", ErrTokenExpired
 	}
-	if !nowUTC.Before(lease.ExpiresAt) {
-		return "", fmt.Errorf("%w: %s", ErrLeaseExpired, leaseID)
+	if !nowUTC.Before(lease.ExpiresAt) || effectiveNow >= lease.ExpiresAt.UTC().Unix() {
+		if !nowUTC.Before(lease.ExpiresAt) || !time.Unix(effectiveNow, 0).UTC().Before(lease.ExpiresAt) {
+			return "", fmt.Errorf("%w: %s", ErrLeaseExpired, leaseID)
+		}
 	}
 	if lease.Uses >= lease.MaxUses {
 		return "", fmt.Errorf("%w: %s (%d/%d)", ErrLeaseExhausted, leaseID, lease.Uses, lease.MaxUses)
@@ -1042,7 +1066,8 @@ func (lm *LeaseManager) RedeemLease(leaseID string, proof SinkProof, now time.Ti
 	if err != nil {
 		return "", err
 	}
-	lm.usedRedeemNonces[nonceKey{proof.SinkID, proof.VerifierNonce}] = nowUTC.Unix()
+	committedNow := lm.advanceClockAndPruneLocked(nowUTC.Unix())
+	lm.usedRedeemNonces[nonceKey{proof.SinkID, proof.VerifierNonce}] = max(committedNow, proof.Iat)
 	lease.Uses++
 	lm.jtiToLease[jti] = lease.LeaseID
 
@@ -1077,7 +1102,7 @@ func (lm *LeaseManager) RevokeLease(leaseID, reason string) error {
 	}
 	lease.Revoked = true
 	lease.RevokedReason = reason
-	if lm.ledger != nil && lease.LedgerNodeID != "" && !lm.ledger.IsRevoked(lease.LedgerNodeID) {
+	if lm.ledger != nil && lease.LedgerNodeID != "" {
 		if err := lm.ledger.RecordLeaseRevocation(lease.LedgerNodeID, lease.LeaseID, reason); err != nil {
 			return err
 		}
@@ -1085,11 +1110,7 @@ func (lm *LeaseManager) RevokeLease(leaseID, reason string) error {
 	return nil
 }
 
-// IsRevoked reports whether the given lease ID or presentation JTI belongs to a revoked lease.
-func (lm *LeaseManager) IsRevoked(jtiOrLeaseID string) bool {
-	lm.mu.Lock()
-	defer lm.mu.Unlock()
-
+func (lm *LeaseManager) isRevokedIDLocked(jtiOrLeaseID string) bool {
 	if lease, ok := lm.leases[jtiOrLeaseID]; ok {
 		return lm.isLeaseRevokedLocked(lease)
 	}
@@ -1099,6 +1120,13 @@ func (lm *LeaseManager) IsRevoked(jtiOrLeaseID string) bool {
 		}
 	}
 	return lm.ledger != nil && lm.ledger.IsRevoked(jtiOrLeaseID)
+}
+
+// IsRevoked reports whether the given lease ID or presentation JTI belongs to a revoked lease.
+func (lm *LeaseManager) IsRevoked(jtiOrLeaseID string) bool {
+	lm.mu.Lock()
+	defer lm.mu.Unlock()
+	return lm.isRevokedIDLocked(jtiOrLeaseID)
 }
 
 // VerifyPresentation verifies an SD-JWT+KB presentation against issuerPubKey, expectedAud,
@@ -1115,13 +1143,23 @@ func (lm *LeaseManager) VerifyPresentation(
 	}
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
+	if (vp.JTI != "" && lm.isRevokedIDLocked(vp.JTI)) || (vp.LeaseID != "" && lm.isRevokedIDLocked(vp.LeaseID)) {
+		return VerifiedPresentation{}, ErrTokenRevoked
+	}
 	nowUnix := now.UTC().Unix()
-	lm.pruneExpiredNoncesLocked(nowUnix)
-	nk := nonceKey{expectedAud, expectedNonce}
-	if nonceActiveLocked(lm.usedVerifyNonces, nk, nowUnix) {
+	effectiveNow, ok := lm.effectiveClockLocked(nowUnix, vp.kbIat)
+	if !ok {
 		return VerifiedPresentation{}, ErrInvalidNonce
 	}
-	lm.usedVerifyNonces[nk] = nowUnix
+	if effectiveNow >= vp.ExpiresAt {
+		return VerifiedPresentation{}, ErrTokenExpired
+	}
+	nk := nonceKey{expectedAud, expectedNonce}
+	if nonceActiveAtLocked(lm.usedVerifyNonces, nk, effectiveNow) {
+		return VerifiedPresentation{}, ErrInvalidNonce
+	}
+	committedNow := lm.advanceClockAndPruneLocked(nowUnix)
+	lm.usedVerifyNonces[nk] = max(committedNow, vp.kbIat)
 	return vp, nil
 }
 
