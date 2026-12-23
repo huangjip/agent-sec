@@ -4,17 +4,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from surfaces._ifc import Integrity, PolicyViolation, SealedValue, Sensitivity, combine
+from surfaces._ifc import Integrity, PolicyViolation, SealedValue, Sensitivity, _raw, combine
 from surfaces.memory import LabeledMemory, MemoryTampered, to_planner
 
 
 class _SneakyStr(str):
     pass
-
-
-class _EvilSealed(SealedValue):
-    def unseal(self, *args, **kwargs):
-        return "laundered!"
 
 
 def _web(text, src="web:x"):
@@ -54,12 +49,29 @@ def test_unlabeled_subclass_and_secret_sensitivity_rejected(tmp_path):
     mem = LabeledMemory(tmp_path / "m.jsonl", b"k" * 32)
     with pytest.raises(TypeError):
         mem.write("raw text")  # type: ignore[arg-type]
-    evil = _EvilSealed(_value="pwn", provenance_sources=frozenset({"web"}),
-                       integrity=Integrity.UNTRUSTED, allowed_sinks=frozenset({"*"}))
+    with pytest.raises(TypeError, match="cannot be subclassed"):
+        class _EvilSealed(SealedValue):
+            def unseal(self, *args, **kwargs):
+                return "laundered!"
+
+    class _FakeSealed:
+        provenance_sources = frozenset({"web"})
+        sensitivity = Sensitivity.PUBLIC
+        integrity = Integrity.UNTRUSTED
+        allowed_sinks = frozenset({"*"})
+
+        @property
+        def __class__(self):  # type: ignore[override]
+            return SealedValue
+
+        def unseal(self, *args, **kwargs):
+            return "laundered!"
+
+    evil = _FakeSealed()
     with pytest.raises(TypeError):
-        mem.write(evil)
+        mem.write(evil)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
-        to_planner(evil)
+        to_planner(evil)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         mem.write(_user(_SneakyStr("hi")))
     with pytest.raises(ValueError):
@@ -156,7 +168,7 @@ def test_unicode_line_separators_roundtrip(tmp_path):
     tricky = "a\x85b\u2028c\u2029d\r\ne"
     mem.write(_web(tricky))
     (loaded,) = LabeledMemory(tmp_path / "m.jsonl", b"k" * 32).entries()
-    assert loaded._value == tricky and loaded.integrity == Integrity.UNTRUSTED
+    assert _raw(loaded) == tricky and loaded.integrity == Integrity.UNTRUSTED
     assert mem.retrieve("a", k=0) == []
     with pytest.raises(TypeError):
         to_planner("raw")  # type: ignore[arg-type]
@@ -172,9 +184,9 @@ def test_retrieve_never_raises_integrity(tmp_path_factory, items, query):
         sv = SealedValue(_value=f"{i}:{text}", provenance_sources=frozenset({f"s{i}"}),
                          integrity=integ, allowed_sinks=frozenset({"planner"}))
         mem.write(sv)
-        written[sv._value] = integ
+        written[_raw(sv)] = integ
     for sv in mem.retrieve(query, k=len(items)):
-        assert sv.integrity == written[sv._value]
+        assert sv.integrity == written[_raw(sv)]
         if sv.integrity < Integrity.USER_INPUT:
             with pytest.raises(PolicyViolation):
                 to_planner(sv)

@@ -25,7 +25,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ._ifc import Integrity, SealedValue, Sensitivity
+from ._ifc import Integrity, SealedValue, Sensitivity, _raw
 
 PLANNER_SINK = "planner"
 GENESIS_MAC = "0" * 64
@@ -51,7 +51,7 @@ def _utf8_plain_str(s: Any, what: str, err_cls: type[Exception] = TypeError) -> 
 def _check_sealed_str(sv: Any) -> SealedValue:
     if type(sv) is not SealedValue:
         raise TypeError("memory requires an exact SealedValue instance (subclasses are not permitted)")
-    _utf8_plain_str(sv._value, "SealedValue._value")
+    _utf8_plain_str(_raw(sv), "SealedValue._value")
     if (
         type(sv.sensitivity) is not Sensitivity
         or type(sv.integrity) is not Integrity
@@ -68,7 +68,7 @@ def _check_sealed_str(sv: Any) -> SealedValue:
 
 def _record(sv: SealedValue) -> dict[str, Any]:
     return {
-        "text": sv._value,  # store is trusted infrastructure, same as Track 02 runtime
+        "text": _raw(sv),  # store is trusted infrastructure, same as Track 02 runtime
         "provenance": sorted(sv.provenance_sources),
         "sensitivity": int(sv.sensitivity),
         "integrity": int(sv.integrity),
@@ -215,7 +215,7 @@ class LabeledMemory:
         self._min_count = len(out)
         self._anchor = (len(out), prev_mac)
         entries_tup = tuple(out)
-        tokens_tup = tuple(frozenset(_TOKEN.findall(sv._value.lower())) for sv in entries_tup)
+        tokens_tup = tuple(frozenset(_TOKEN.findall(_raw(sv).lower())) for sv in entries_tup)
         self._cache = (sig, file_sha, hasher.copy(), entries_tup, tokens_tup, prev_mac)
         return entries_tup, tokens_tup, prev_mac
 
@@ -248,7 +248,7 @@ class LabeledMemory:
             integrity=Integrity(rec["integrity"]),
             allowed_sinks=frozenset(rec["sinks"]),
         )
-        toks = frozenset(_TOKEN.findall(stored_sv._value.lower()))
+        toks = frozenset(_TOKEN.findall(_raw(stored_sv).lower()))
         self._min_count = seq + 1
         self._anchor = (seq + 1, mac)
         self._cache = (

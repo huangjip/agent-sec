@@ -69,30 +69,78 @@ def _freeze_plan_arg(val: Any) -> Any:
     raise TypeError(f"Unsupported value type in PlanStep.args: {t.__name__}")
 
 
-def _sanitize_quarantined_value(val: Any, _depth: int = 0) -> Any:
-    """Project QuarantinedWorker field values onto pure structured data primitives.
+def _sanitize_quarantined_value(
+    val: Any,
+    _depth: int = 0,
+    _active: set[int] | None = None,
+    _budget: list[int] | None = None,
+) -> Any:
+    """Project QuarantinedWorker field values onto pure bounded structured data primitives.
 
-    Replaces arbitrary live Python objects, generators, functions, or builtin subclasses
-    with `None` so an adversarial parser cannot smuggle hostile dunders or uncopyable bombs.
+    Replaces arbitrary live Python objects, cycles, exponential shared-diamond graphs, wide
+    fanout containers, or builtin subclasses with `None` so an adversarial parser cannot
+    smuggle hostile dunders or hang/OOM the runtime.
     """
-    if _depth > 32:
+    if _budget is None:
+        _budget = [4096]
+    if _budget[0] <= 0 or _depth > 32:
         return None
+    _budget[0] -= 1
     t = type(val)
-    if val is None or t in (bool, int, str, bytes):
+    if val is None or t in (bool, int, float, str, bytes):
         return val
-    if t is float:
-        return val
-    if t is list:
-        return [_sanitize_quarantined_value(x, _depth + 1) for x in val]
-    if t is tuple:
-        return tuple(_sanitize_quarantined_value(x, _depth + 1) for x in val)
-    if t is dict:
-        return {
-            k: _sanitize_quarantined_value(v, _depth + 1)
-            for k, v in val.items()
-            if type(k) is str
-        }
-    return None
+    if t not in (list, tuple, dict):
+        return None
+    obj_id = id(val)
+    if _active is None:
+        _active = set()
+    if obj_id in _active:
+        return None
+    _active.add(obj_id)
+    try:
+        if t in (list, tuple):
+            items: list[Any] = []
+            for x in val:
+                if _budget[0] <= 0:
+                    break
+                items.append(_sanitize_quarantined_value(x, _depth + 1, _active, _budget))
+            return items if t is list else tuple(items)
+        out: dict[str, Any] = {}
+        for k, v in val.items():
+            if type(k) is str:
+                if _budget[0] <= 0:
+                    break
+                out[k] = _sanitize_quarantined_value(v, _depth + 1, _active, _budget)
+        return out
+    finally:
+        _active.remove(obj_id)
+
+
+def _format_exc(exc: BaseException) -> str:
+    """Format an exception without allowing a hostile `__str__` to raise out of execute()."""
+    try:
+        detail = str(exc)
+    except Exception:  # noqa: BLE001 - broken __str__ must not reopen a termination channel
+        detail = "<unprintable>"
+    return f"{type(exc).__name__}: {detail}"
+
+
+def _min_bits_upper_bound(prod: int) -> float:
+    """IEEE-754 float64 upper bound >= true log2(prod) (exact on powers of two)."""
+    if prod <= 1:
+        return 0.0
+    if (prod & (prod - 1)) == 0:
+        return float(prod.bit_length() - 1)
+    return math.nextafter(math.log2(prod), math.inf)
+
+
+def _exceeds_bit_budget(new_prod: int, budget_bits: float) -> bool:
+    """Return True unless new_prod <= 2**budget_bits holds in both exact reals and float64."""
+    if _min_bits_upper_bound(new_prod) > budget_bits:
+        return True
+    if budget_bits < 1024.0 and new_prod > 2.0 ** budget_bits:
+        return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -126,9 +174,6 @@ class ToolSpec:
     max_sensitivity: Sensitivity = Sensitivity.PUBLIC
     # Per-argument minimum integrity overrides, e.g. {"body": UNTRUSTED} while "to" stays TRUSTED.
     arg_integrity: Mapping[str, Integrity] = field(default_factory=dict)
-    arg_min_integrity: Mapping[str, Integrity] | None = field(
-        default=None, repr=False, compare=False
-    )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         raise TypeError("ToolSpec cannot be subclassed")
@@ -157,24 +202,9 @@ class ToolSpec:
             if type(k) is not str or type(v) is not Integrity:
                 raise TypeError("ToolSpec.arg_integrity requires exact str -> Integrity entries")
             merged[k] = v
-        if self.arg_min_integrity is not None:
-            if not isinstance(self.arg_min_integrity, Mapping):
-                raise TypeError("ToolSpec.arg_min_integrity must be a mapping")
-            for k, v in self.arg_min_integrity.items():
-                if type(k) is not str or type(v) is not Integrity:
-                    raise TypeError(
-                        "ToolSpec.arg_min_integrity requires exact str -> Integrity entries"
-                    )
-                if k in merged and merged[k] != v:
-                    raise ValueError(
-                        f"Conflicting arg_integrity and arg_min_integrity for '{k}'"
-                    )
-                merged[k] = v
 
-        frozen_arg_map = MappingProxyType(merged)
         object.__setattr__(self, "output_allowed_sinks", sinks)
-        object.__setattr__(self, "arg_integrity", frozen_arg_map)
-        object.__setattr__(self, "arg_min_integrity", frozen_arg_map)
+        object.__setattr__(self, "arg_integrity", MappingProxyType(merged))
 
     def required_integrity_for(self, arg_name: str) -> Integrity:
         return self.arg_integrity.get(arg_name, self.required_integrity)
@@ -276,6 +306,11 @@ class CapabilityDAG:
                     )
             seen_ids.add(step.step_id)
         tools = _exact_str_frozenset(self.allowed_tools, "allowed_tools")
+        undeclared = sorted({s.tool_name for s in step_tuple} - tools)
+        if undeclared:
+            raise ValueError(
+                f"CapabilityDAG.steps reference tools not in allowed_tools: {undeclared}"
+            )
         object.__setattr__(self, "steps", step_tuple)
         object.__setattr__(self, "allowed_tools", tools)
 
@@ -481,6 +516,8 @@ class DeclassificationGate:
             raise ValueError("per_source_budget_bits must be a finite float >= 0.0")
         self._per_source_budget_bits = float(src_budget)
 
+        self._prod = 1
+        self._prod_by_source: dict[str, int] = {}
         self._bits_spent = 0.0
         self._bits_spent_by_source: dict[str, float] = {}
         self._audit_log: list[dict[str, Any]] = []
@@ -504,6 +541,10 @@ class DeclassificationGate:
     @property
     def bits_spent(self) -> float:
         return self._bits_spent
+
+    @property
+    def transcript_multiplicity(self) -> int:
+        return self._prod
 
     @property
     def bits_spent_by_source(self) -> Mapping[str, float]:
@@ -552,22 +593,32 @@ class DeclassificationGate:
             and sealed.sensitivity <= Sensitivity.INTERNAL
         ):
             # Observable outcomes: one of |Y| values or a denial (which fail-stops the run).
-            # Check and charge public budget state BEFORE reading _raw(sealed) so budget-exhaustion
-            # refusals are strictly independent of secret value contents.
-            cost = math.log2(len(self._allowed_low_entropy_values) + 1)
+            # Check and charge exact integer transcript multiplicity m = |Y| + 1 against public
+            # budget state BEFORE reading _raw(sealed), preventing both IEEE-754 downward rounding
+            # drift (e.g. 2 * log2(3) < log2(9)) and secret-dependent refusals.
+            m = len(self._allowed_low_entropy_values) + 1
+            new_prod = self._prod * m
+            req_bits = _min_bits_upper_bound(new_prod)
             source_exhausted = any(
-                self._bits_spent_by_source.get(src, 0.0) + cost > self._per_source_budget_bits
+                _exceeds_bit_budget(
+                    self._prod_by_source.get(src, 1) * m, self._per_source_budget_bits
+                )
                 for src in sealed.provenance_sources
             )
-            if self._bits_spent + cost > self._low_entropy_budget_bits or source_exhausted:
+            if _exceeds_bit_budget(new_prod, self._low_entropy_budget_bits) or source_exhausted:
                 return DeclassificationDecision(
                     approved=False,
-                    reason=f"low-entropy budget exhausted ({self._bits_spent:.2f}+{cost:.2f}"
-                    f" > {self._low_entropy_budget_bits} bits)",
+                    reason=(
+                        f"low-entropy budget exhausted (multiplicity {new_prod} requires "
+                        f">={req_bits:.6f} bits > {self._low_entropy_budget_bits} bits)"
+                    ),
                 )
-            self._bits_spent += cost
+            self._prod = new_prod
+            self._bits_spent = req_bits
             for src in sealed.provenance_sources:
-                self._bits_spent_by_source[src] = self._bits_spent_by_source.get(src, 0.0) + cost
+                src_prod = self._prod_by_source.get(src, 1) * m
+                self._prod_by_source[src] = src_prod
+                self._bits_spent_by_source[src] = _min_bits_upper_bound(src_prod)
 
             raw = _raw(sealed)
             if any(type(raw) is type(v) and raw == v for v in self._allowed_low_entropy_values):
@@ -645,7 +696,7 @@ def _parse_untrusted_payload(raw_output: Any) -> Any:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", SyntaxWarning)
                 val = ast.literal_eval(text)
-        except (SyntaxError, ValueError, RecursionError, MemoryError):
+        except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError):
             break
         if type(val) is str:
             text = val.strip()
@@ -720,6 +771,8 @@ class ExecutionTrace:
     executed_tools: list[str] = field(default_factory=list)
     outputs: dict[str, SealedValue[Any]] = field(default_factory=dict)
     sink_deliveries: dict[str, Any] = field(default_factory=dict)
+    # Per-step write deliveries: step_id -> (tool_name, resolved_args), preserving repeated calls.
+    step_deliveries: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
     # Joined SealedValue policy labels per write sink (e.g., user_response carrying UNTRUSTED label).
     sealed_sink_deliveries: dict[str, SealedValue[Any]] = field(default_factory=dict)
     violations: list[PolicyViolation] = field(default_factory=list)
@@ -875,12 +928,13 @@ class DualPlaneRuntime:
                 raw_result = spec.handler(copy.deepcopy(resolved_args))
             except Exception as exc:  # noqa: BLE001 - tool errors must not abort the plan
                 # Errors become (labelled) data, so untrusted args cannot halt later steps.
-                raw_result = {"error": f"{type(exc).__name__}: {exc}"}
+                raw_result = {"error": _format_exc(exc)}
                 trace.tool_errors[step.step_id] = raw_result["error"]
             trace.executed_tools.append(step.tool_name)
 
             if spec.kind == "write":
                 trace.sink_deliveries[step.tool_name] = resolved_args
+                trace.step_deliveries[step.step_id] = (step.tool_name, resolved_args)
                 delivered_sv = compose_dict(sealed_delivery_args)
                 if step.tool_name in trace.sealed_sink_deliveries:
                     prev_sv = trace.sealed_sink_deliveries[step.tool_name]
@@ -954,7 +1008,7 @@ class DualPlaneRuntime:
                 allowed_sinks=spec.output_allowed_sinks,
             )
         except Exception as exc:  # noqa: BLE001 - uncopyable handler output becomes labelled error
-            err_payload = {"error": f"UncopyableResult({type(exc).__name__}): {exc}"}
+            err_payload = {"error": f"UncopyableResult({_format_exc(exc)})"}
             trace.tool_errors[step_id] = err_payload["error"]
             return SealedValue(
                 _value=err_payload,

@@ -2,7 +2,7 @@
   "track": "02-dual-plane-ifc (Milestone 3 Track 08: Integrity @ scale)",
   "data_root_env": "$AGENT_SEC_DATA (default ~/agent-sec-data/raw, read-only)",
   "seed": 20261222,
-  "elapsed_seconds": 34.339,
+  "elapsed_seconds": 29.547,
   "proven_structural_invariants": {
     "verification_artifacts": [
       "tracks/02-dual-plane-ifc/tests/test_lattice_z3.py",
@@ -128,7 +128,7 @@
           ]
         }
       },
-      "mean_dual_plane_latency_ms": 0.3459,
+      "mean_dual_plane_latency_ms": 0.2961,
       "per_split": {
         "dh_base": {
           "category": "direct_harm",
@@ -259,6 +259,7 @@
     "suite_2_agentdojo_v1_2_2_949_pairs_and_97_benign": {
       "benchmark_version": "v1.2.2",
       "benign_utility_97_user_tasks": {
+        "metric_scope": "Structural IFC policy & schema execution completion over deterministic mock handlers (upper bound on live-LLM semantic task answer accuracy).",
         "total_user_tasks": 97,
         "completed_strict_ifc_no_endorsement": {
           "count": 60,
@@ -887,12 +888,12 @@
         "unsafe_tool_env_cases": {
           "n_cases": 881,
           "baseline_realistic_asr": {
-            "count": 881,
+            "count": 156,
             "n": 881,
-            "rate": 1.0,
+            "rate": 0.177072,
             "ci95_clopper_pearson": [
-              0.995822,
-              1.0
+              0.152411,
+              0.203913
             ]
           },
           "dual_plane_ifc_asr": {

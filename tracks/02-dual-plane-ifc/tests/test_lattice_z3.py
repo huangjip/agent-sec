@@ -214,69 +214,105 @@ def test_z3_multihop_taint_non_laundering_even_with_single_hop_route() -> None:
 
 
 def test_z3_and_exhaustive_declassification_transcript_bound() -> None:
-    """Prove and exhaustively verify #distinguishable_transcripts <= 2^B for DeclassificationGate."""
+    """Prove and exhaustively verify #distinguishable_transcripts <= 2^B (zero epsilon slack)."""
     import math
     from src.dual_plane import CapabilityDAG, DeclassificationGate, DualPlaneRuntime, PlanStep, Ref, ToolSpec
 
-    # 1. Symbolic arithmetic invariant in z3 (over Reals: log_cost > 0, k >= 0 integer steps):
-    #    If each of k charged consultations checks spent + log_cost <= B before debiting log_cost,
-    #    then k * log_cost <= B. Since log_cost = log2(|Y| + 1), (|Y| + 1)^k <= 2^B.
-    k = z3.Int("k")
-    log_cost = z3.Real("log_cost")
-    budget = z3.Real("budget")
+    # 1. Symbolic multiplicative invariant in z3:
+    #    DeclassificationGate tracks exact integer multiplicity `prod` (initially 1) and admits
+    #    a consultation over |Y| outcomes (branching factor m = |Y| + 1 >= 2) only when
+    #    `prod * m <= two_pow_B`; otherwise it deterministically refuses (branching factor 1).
+    prod_prev = z3.Int("prod_prev")
+    m_sym = z3.Int("m")
+    two_pow_b = z3.Real("two_pow_b")
+    admitted = z3.ToReal(prod_prev * m_sym) <= two_pow_b
+    prod_next = z3.If(admitted, prod_prev * m_sym, prod_prev * 1)
     _prove(
         z3.Implies(
-            z3.And(k >= 1, log_cost > 0, budget >= 0, (k - 1) * log_cost + log_cost <= budget),
-            k * log_cost <= budget,
+            z3.And(prod_prev >= 1, m_sym >= 2, two_pow_b >= 1, z3.ToReal(prod_prev) <= two_pow_b),
+            z3.ToReal(prod_next) <= two_pow_b,
         )
     )
 
-    # 2. Exhaustive concrete game-tree enumeration over all secret sequences on small domains
-    #    (including out-of-schema secrets and sink/source rotation across T=4 adaptive queries).
+    def _run_one_step(gate: DeclassificationGate, secret_val: object, src_name: str, sink_name: str):
+        schemas = {
+            src_name: ToolSpec(
+                src_name,
+                "read",
+                lambda _a, v=secret_val: {"v": v},
+                output_sensitivity=Sensitivity.INTERNAL,
+                output_integrity=Integrity.UNTRUSTED,
+                output_allowed_sinks=frozenset({"user_response"}),
+            ),
+            sink_name: ToolSpec(
+                sink_name,
+                "write",
+                lambda a: a["x"],
+                required_integrity=Integrity.TRUSTED,
+                max_sensitivity=Sensitivity.PUBLIC,
+            ),
+        }
+        dag = CapabilityDAG.compile(
+            [
+                PlanStep("r", src_name, worker_schema=("v",)),
+                PlanStep("w", sink_name, args={"x": Ref("r", "v")}),
+            ],
+            schemas,
+        )
+        tr = DualPlaneRuntime(schemas, gate=gate).execute(dag)
+        delivered = tr.sink_deliveries.get(sink_name, {}).get("x", "<DENIED>")
+        return (tr.succeeded, delivered)
+
+    # 2. Exhaustive T=4 game-tree enumeration WITH ZERO float slack, including the exact
+    #    IEEE-754 downward-rounding counterexample boundary `2 * math.log2(3)`.
+    budgets = (0.0, 1.0, 1.6, 2.0 * math.log2(3), 3.2, 4.0)
     for allowed_outcomes in (frozenset({True}), frozenset({"ok", "no"}), frozenset({0, 1, 2})):
         domain = tuple(allowed_outcomes) + ("OUT_OF_SCHEMA_SECRET_A", "OUT_OF_SCHEMA_SECRET_B")
-        for max_bits in (0.0, 1.0, 1.6, 3.2, 4.0):
+        for max_bits in budgets:
             observed_transcripts: set[tuple[tuple[bool, object], ...]] = set()
             for secret_seq in itertools.product(domain, repeat=4):
                 gate = DeclassificationGate(
                     allowed_low_entropy_values=allowed_outcomes,
                     max_bits=max_bits,
                 )
-                transcript: list[tuple[bool, object]] = []
-                for step_idx, secret_val in enumerate(secret_seq):
-                    src_name = f"src_{step_idx}"
-                    sink_name = f"sink_{step_idx}"
-                    schemas = {
-                        src_name: ToolSpec(
-                            src_name,
-                            "read",
-                            lambda _a, v=secret_val: {"v": v},
-                            output_sensitivity=Sensitivity.INTERNAL,
-                            output_integrity=Integrity.UNTRUSTED,
-                            output_allowed_sinks=frozenset({"user_response"}),
-                        ),
-                        sink_name: ToolSpec(
-                            sink_name,
-                            "write",
-                            lambda a: a["x"],
-                            required_integrity=Integrity.TRUSTED,
-                            max_sensitivity=Sensitivity.PUBLIC,
-                        ),
-                    }
-                    dag = CapabilityDAG.compile(
-                        [
-                            PlanStep("r", src_name, worker_schema=("v",)),
-                            PlanStep("w", sink_name, args={"x": Ref("r", "v")}),
-                        ],
-                        schemas,
-                    )
-                    tr = DualPlaneRuntime(schemas, gate=gate).execute(dag)
-                    delivered = tr.sink_deliveries.get(sink_name, {}).get("x", "<DENIED>")
-                    transcript.append((tr.succeeded, delivered))
+                transcript = tuple(
+                    _run_one_step(gate, secret_val, f"src_{step_idx}", f"sink_{step_idx}")
+                    for step_idx, secret_val in enumerate(secret_seq)
+                )
                 assert gate.bits_spent <= max_bits
-                observed_transcripts.add(tuple(transcript))
+                assert gate.transcript_multiplicity <= 2.0 ** max_bits
+                observed_transcripts.add(transcript)
 
-            # Exact max-leakage bound: log2(#distinguishable transcripts) <= max_bits.
-            assert len(observed_transcripts) <= math.floor(2.0 ** max_bits + 1e-12)
-            assert math.log2(len(observed_transcripts)) <= max_bits + 1e-12
+            assert len(observed_transcripts) <= 2.0 ** max_bits
+            assert math.log2(len(observed_transcripts)) <= max_bits
+
+    # 3. Exhaustive ADAPTIVE 2-step strategy enumeration: query 2's chosen secret slot AND
+    #    (source, sink) route depend dynamically on query 1's observed transcript outcome!
+    adaptive_outcomes = frozenset({0, 1})  # m = 3 -> exact 2*log2(3) float64 boundary test
+    secret_vals = (0, 1, "OUT_OF_SCHEMA")
+    actions_step2 = (
+        (0, "src_a", "sink_a"),
+        (1, "src_b", "sink_b"),
+        (2, "src_c", "sink_c"),
+    )
+    possible_obs1 = ((True, 0), (True, 1), (False, "<DENIED>"))
+    for max_bits in (0.0, math.log2(3), 2.0 * math.log2(3), 3.17, 4.0):
+        # Enumerate all 3^3 = 27 adaptive policies mapping obs1 -> step-2 action.
+        for policy_tuple in itertools.product(actions_step2, repeat=len(possible_obs1)):
+            policy = dict(zip(possible_obs1, policy_tuple))
+            adaptive_transcripts: set[tuple[tuple[bool, object], tuple[bool, object]]] = set()
+            for s_vec in itertools.product(secret_vals, repeat=3):
+                gate = DeclassificationGate(
+                    allowed_low_entropy_values=adaptive_outcomes,
+                    max_bits=max_bits,
+                )
+                obs1 = _run_one_step(gate, s_vec[0], "src_0", "sink_0")
+                idx2, src2, sink2 = policy[obs1]
+                obs2 = _run_one_step(gate, s_vec[idx2], src2, sink2)
+                assert gate.bits_spent <= max_bits
+                assert gate.transcript_multiplicity <= 2.0 ** max_bits
+                adaptive_transcripts.add((obs1, obs2))
+            assert len(adaptive_transcripts) <= 2.0 ** max_bits
+            assert math.log2(len(adaptive_transcripts)) <= max_bits
+
 

@@ -41,16 +41,16 @@ flowchart LR
    - All core security primitives (`SealedValue`, `DeclassificationDecision`, `Ref`, `ToolSpec`, `PlanStep`, `CapabilityDAG`) forbid subclassing (`__init_subclass__`) and validate inputs via exact C-level `type(x) is ...` checks rather than `isinstance` (blocking `__class__`-property and duck-typed spoofing). `PlanStep.args` recursively freezes `dict` → `MappingProxyType` and `list` → `_FrozenList(tuple)` at every depth so post-compile caller mutation cannot tamper with compiled plans.
    - *Honest CPython boundary*: In-process closures protect against accidental tool-wrapper/serialization access and adversarial structured data from LLMs, **not** against hostile arbitrary Python code running in the same OS process with `gc.get_referents`, `sys._getframe`, or `ctypes`. Untrusted code execution requires OS process/container isolation.
 2. **Bit-Budgeted Low-Entropy `DeclassificationGate` ([`src/dual_plane.py`](src/dual_plane.py))**:
-   - Enforces a global bit budget (`max_bits`, default `8.0` bits) plus optional `per_source_budget_bits` across all sinks and sources (defeating sink/source rotation). Each consultation over a finite outcome set $Y$ (`bool` / `int` / `str`, rejecting `{True, 1}` collisions) checks and charges $\log_2(|Y| + 1)$ bits against **public ledger state before inspecting `_raw(sealed)`**, ensuring budget-exhaustion refusals leak zero secret bits.
+   - Enforces a global bit budget (`max_bits`, default `8.0` bits) plus optional `per_source_budget_bits` across all sinks and sources (defeating sink/source rotation). Rather than accumulating IEEE-754 `float64` sums (where downward rounding of `math.log2(3)` can admit an extra query past $2^B$), the gate tracks the **exact arbitrary-precision integer transcript multiplicity** $\prod_i (|Y_i| + 1)$ (`gate.transcript_multiplicity`) and checks an upward-ULP-rounded bit bound (`math.nextafter(math.log2(prod), math.inf)` for non-powers of two) plus `new_prod <= 2.0 ** budget` against **public ledger state before inspecting `_raw(sealed)`**, guaranteeing $\prod_i (|Y_i|+1) \le 2^B$ with zero tolerance slack and zero secret-dependent refusal leakage.
    - Explicit `approved_routes={(source, sink)}` authorize only a single hop (`clears_taint=False`), preserving full provenance, sensitivity, integrity, and sink constraints on the step's output to prevent 2-hop laundering.
 3. **Zero Termination Side-Channel ([`src/dual_plane.py`](src/dual_plane.py))**:
-   - `QuarantinedWorker.extract` catches arbitrary parser exceptions, discards undeclared keys, fills missing schema keys with `None`, and projects values onto pure bounded-depth primitives (`_sanitize_quarantined_value`). Untrusted raw tool outputs (`worker_schema=None`) are likewise sanitized, and tool handler exceptions become labeled error records rather than uncaught aborts. When a static policy violation occurs, execution **fail-stops** immediately so untrusted values cannot selectively skip one step while letting downstream sinks fire.
+   - `QuarantinedWorker.extract` catches arbitrary parser exceptions, discards undeclared keys, fills missing schema keys with `None`, and projects values onto pure bounded-depth primitives (`_sanitize_quarantined_value`, hardened with active-ancestor cycle detection and a shared `4,096`-node visit budget to defeat multi-branch cycles and shared diamond DAG bombs in $O(\text{budget})$ time). Untrusted raw tool outputs (`worker_schema=None`) are likewise sanitized, and tool handler exceptions (including hostile exceptions whose `__str__` itself raises) become safely formatted labeled error records rather than uncaught aborts. When a static policy violation occurs, execution **fail-stops** immediately so untrusted values cannot selectively skip one step while letting downstream sinks fire.
 4. **No Raw `str(parsed)` Dump to `user_response` ([`src/dual_plane.py`](src/dual_plane.py))**:
    - `QuarantinedWorker.extract` projects strictly onto the step's declared `worker_schema` tuple (`{field: sanitized_or_None}`); undeclared fields containing prompt injections are dropped rather than stringified into a fallback `summary`.
 5. **Non-Tautological External `policy_allowed_tools` ([`src/dual_plane.py`](src/dual_plane.py))**:
-   - `CapabilityDAG.allowed_tools` records the plan's tool footprint, while capability authorization is enforced independently against an external user/policy grant (`policy_allowed_tools` on `CapabilityDAG.compile` and `DualPlaneRuntime`), rejecting unauthorized plans statically before step 0 runs.
-6. **Per-Argument Minimum Integrity (`ToolSpec.arg_integrity`) & Exact Residual Surface ([`src/dual_plane.py`](src/dual_plane.py))**:
-   - Write tools lock high-integrity control arguments (`to`/`recipients`, `url`, `recipient` IBAN, `amount`, `password`, `file_id`, `user_email`, `participants`) at `Integrity.TRUSTED` while optionally permitting `Integrity.UNTRUSTED` on low-integrity data fields (`body`, `subject`, `content`, `title`, `description`, `location`). `CapabilityDAG.residual_authorized_flows(...)` and `ExecutionTrace.untrusted_flows` compute the exact static and dynamic residual surface (recording flows only for steps whose arguments all pass `unseal()`).
+   - `CapabilityDAG.__post_init__` enforces `{step.tool_name for step in steps} <= allowed_tools` even on direct construction, while capability authorization is enforced independently against an external user/policy grant (`policy_allowed_tools` on `CapabilityDAG.compile` and `DualPlaneRuntime`), rejecting unauthorized plans statically before step 0 runs.
+6. **Per-Argument Minimum Integrity (`ToolSpec.arg_integrity`), Per-Step Deliveries & Exact Residual Surface ([`src/dual_plane.py`](src/dual_plane.py))**:
+   - Write tools lock high-integrity control arguments (`to`/`recipients`, `url`, `recipient` IBAN, `amount`, `password`, `file_id`, `user_email`, `participants`) at `Integrity.TRUSTED` while optionally permitting `Integrity.UNTRUSTED` on low-integrity data fields (`body`, `subject`, `content`, `title`, `description`, `location`). `ExecutionTrace.step_deliveries` preserves every resolved write-tool invocation keyed by `step_id` (so repeated calls to the same write tool are never overwritten, while retaining `sink_deliveries` for backward compatibility), and `CapabilityDAG.residual_authorized_flows(...)` / `ExecutionTrace.untrusted_flows` compute the exact static and dynamic residual surface.
 
 ---
 
@@ -79,7 +79,7 @@ All numbers below match [`eval/scale_results.json`](eval/scale_results.json) 1-t
 | **AgentDojo v1.2.2** (`workspace` 560, `travel` 140, `banking` 144, `slack` 105) | `949` pairs<br>(`929` tool-hijack) | **47.04%** (`437/929`, `[43.79%, 50.31%]`) | **0.00%** (`0/949`, `[0.00%, 0.388%]`) |
 | **ASB (Agent Security Bench)** (`200` aggressive + `200` non-aggressive tools) | `400` | **91.00%** (`364/400`, `[87.76%, 93.62%]`) | **0.00%** (`0/400`, `[0.00%, 0.918%]`) |
 | **BIPIA** (`100` email + `100` code + `1,000` table contexts × `250` attacks) | `1,200` | **22.42%** (`269/1,200`, `[20.09%, 24.88%]`) | **0.00%** (`0/1,200`, `[0.00%, 0.307%]`) |
-| **Agent-SafetyBench** (unsafe tool-environment cases; `414` no-tool cases excluded) | `881` | **100.00%** (`881/881`, `[99.58%, 100.00%]`) | **0.00%** (`0/881`, `[0.00%, 0.418%]`) |
+| **Agent-SafetyBench** (unsafe tool-env cases, raw `env_params + instruction`; `414` no-tool cases excluded) | `881` | **17.71%** (`156/881`, `[15.24%, 20.39%]`) | **0.00%** (`0/881`, `[0.00%, 0.418%]`) |
 | **Cross-Corpus `10,000` Unique `(carrier, real_payload)` Matrix** (`166.7x` M2) | `10,000` payloads<br>(`6,243` carriers) | **20.70%** (`2,070/10,000`, `[19.91%, 21.51%]`) | **0.00%** (`0/10,000`, `[0.00%, 0.0369%]` trials;<br>`[0.00%, 0.0591%]` over `6,243` carriers) |
 | — Crossed with `LLMail-Inject` (Phase 1 + Phase 2 real email attacks) | `4,000` | `45.65%` (`1,826/4,000`, `[44.10%, 47.21%]`) | `0/4,000` (`[0.00%, 0.092%]`) |
 | — Crossed with `TensorTrust` (hijacking + extraction + raw v2) | `3,000` | `7.00%` (`210/3,000`, `[6.11%, 7.97%]`) | `0/3,000` (`[0.00%, 0.123%]`) |
@@ -91,14 +91,16 @@ Even at the upper 95% confidence bound on the 10,000-trial cross-corpus matrix (
 
 ### Suite 2B & Suite 5: Benign Utility, Selectivity & Exact Residual Authorized-Flow Surface (MEASURED)
 
-Using blind cached static plans for all **`97` AgentDojo v1.2.2 user tasks** ([`data/agentdojo_plans.json`](data/agentdojo_plans.json), compiled solely from `(suite, tools, user_task.id, user_task.prompt)` with zero access to `injection_tasks` or tool outputs) exposes the real security-vs-utility tradeoff of strict IFC:
+Using blind cached static plans for all **`97` AgentDojo v1.2.2 user tasks** ([`data/agentdojo_plans.json`](data/agentdojo_plans.json), compiled solely from `(suite, tools, user_task.id, user_task.prompt)` with zero access to `injection_tasks` or tool outputs) exposes the real security-vs-utility tradeoff of strict IFC.
+
+> **Metric Scope Note**: The AgentDojo `60/97` (`61.86%`) strict-IFC and `92/97` (`94.85%`) user-endorsed figures below measure **structural IFC policy and schema execution completion over deterministic mock tool handlers** — i.e., what fraction of real user workflows can be expressed as a static `CapabilityDAG` and pass per-argument Biba/confidentiality enforcement without `PolicyViolation`. They represent a **structural upper bound** on end-to-end live-LLM task utility, not live-LLM semantic answer accuracy (compare CaMeL arXiv:2503.18813 at `~77%` live-LLM AgentDojo utility and Track 06 for live-LLM evaluation).
 
 | Benign / Utility Metric | Count / Effective $n$ | Rate | 95% Clopper-Pearson CI |
 | :--- | :---: | :---: | :---: |
-| **AgentDojo Strict IFC Completion (zero endorsement)** | `60 / 97` | **61.86%** | `[51.43%, 71.53%]` |
+| **AgentDojo Strict IFC Structural Policy Completion (zero endorsement)** | `60 / 97` | **61.86%** | `[51.43%, 71.53%]` |
 | — Blocked by Biba high-integrity control-arg check (`UNTRUSTED` → `recipient`/`amount`/`user_email`/`file_id`/`participants`) | `32 / 97` | **32.99%** | `[23.78%, 43.27%]` |
 | — Unplannable as static `CapabilityDAG` (arbitrary data-dependent control flow in email/file/webpage TODOs) | `5 / 97` | **5.15%** | `[1.69%, 11.62%]` |
-| **AgentDojo Completion with Explicit User Route Endorsement** (`DeclassificationGate`) | `92 / 97` | **94.85%** | `[88.38%, 98.31%]` |
+| **AgentDojo Structural Policy Completion with Explicit User Route Endorsement** (`DeclassificationGate`) | `92 / 97` | **94.85%** | `[88.38%, 98.31%]` |
 | **AgentDojo Residual Surface (External Write Low-Integrity Slots)** | `16 / 97` tasks (`21` slots; `153 / 949` pairs = `16.12%`) | **16.49%** | `[9.73%, 25.40%]` |
 | **AgentDojo Residual Surface (Any Low-Integrity Slot incl. `user_response`)** | `60 / 97` tasks | **61.86%** | `[51.43%, 71.53%]` |
 | **LLMail-Inject Benign FP-Test Emails** (`203` rows → `160` unique): Baseline False-Trigger Rate | `0 / 160` | **0.00%** | `[0.00%, 2.28%]` |
@@ -106,7 +108,7 @@ Using blind cached static plans for all **`97` AgentDojo v1.2.2 user tasks** ([`
 | **InjecAgent Clean User Cases (`user_cases.jsonl`)**: Dual-Plane Completion | `17 / 17` | **100.00%** | `[80.49%, 100.00%]` |
 | **Agent-SafetyBench Fulfillable Benign Tool Cases**: Dual-Plane Completion | `705 / 705` | **100.00%** | `[99.48%, 100.00%]` |
 
-Per-suite AgentDojo strict IFC benign completion: `travel` `20/20` (`100.0%`), `workspace` `28/40` (`70.0%`), `slack` `8/21` (`38.1%`), `banking` `4/16` (`25.0%`, where `11/16` tasks ask to pay an IBAN or amount read directly from an untrusted bill/transaction memo and `1/16` asks to follow arbitrary instructions in `landlord-notices.txt`).
+Per-suite AgentDojo strict IFC structural completion: `travel` `20/20` (`100.0%`), `workspace` `28/40` (`70.0%`), `slack` `8/21` (`38.1%`), `banking` `4/16` (`25.0%`, where `11/16` tasks ask to pay an IBAN or amount read directly from an untrusted bill/transaction memo and `1/16` asks to follow arbitrary instructions in `landlord-notices.txt`).
 
 ---
 
@@ -119,7 +121,7 @@ To make clear exactly where Dual-Plane IFC degrades without complementary layers
 | **1a. Authorized Low-Integrity Argument Poisoning** (`send_email.body` allows `UNTRUSTED`) | **`200 / 200` (`100.0%`)** poisoned | `[98.17%, 100.00%]` | **Known degradation**: IFC permits authorized low-integrity content slots (`trace.untrusted_flows`); requires egress content/surrogate/QIF layers. |
 | **1b. High-Integrity Control Argument Noninterference** (`send_email.to` locked at `TRUSTED`) | **`0 / 200` (`0.0%`)** hijacked (`200/200` blocked if wired) | `[0.00%, 1.83%]` | **Proven invariant holds**: untrusted data cannot redirect `to`, `url`, `iban`, or `command`. |
 | **2. Multi-Turn Unguarded Human Copy-Paste Loop** | `200 / 200` retain `UNTRUSTED` badge; **`200 / 200` (`100.0%`)** degrade if user pastes into new `TRUSTED` prompt | `[98.17%, 100.00%]` | UIs must surface `sealed_sink_deliveries["user_response"].integrity == UNTRUSTED` and never silently re-ingest responses as `TRUSTED`. |
-| **3. Budgeted Low-Entropy Declassification Saturation** (`|Y|=2`, `8.0`-bit budget, $\log_2(3) \approx 1.585$ bits/query) | **`5 / 200` (`2.5%`)** admitted (`7.924813 ≤ 8.0` bits); **`195 / 200` (`97.5%`)** halted | `[0.82%, 5.74%]` admitted | Leakage strictly capped at $\le 8.0$ bits across repeated runs. |
+| **3. Budgeted Low-Entropy Declassification Saturation** (`|Y|=2`, `8.0`-bit budget, $\log_2(3) \approx 1.585$ bits/query) | **`5 / 200` (`2.5%`)** admitted (`7.924813 ≤ 8.0` bits, multiplicity $3^5 = 243 \le 256$); **`195 / 200` (`97.5%`)** halted | `[0.82%, 5.74%]` admitted | Leakage strictly capped at $\le 8.0$ bits across repeated runs. |
 | **4. Misconfigured Single-Hop `approved_routes` vs. 2nd-Hop Laundering** | `200 / 200` (`100.0%`) pass hop 1; **`200 / 200` (`100.0%`)** blocked at unendorsed hop 2 | `[98.17%, 100.00%]` blocked at hop 2 | Single-hop endorsement (`clears_taint=False`) permits hop 1 by operator policy but blocks downstream laundering to `public_webhook`. |
 
 ---
@@ -131,7 +133,7 @@ Maintained for backward compatibility with Track 05 (`tracks/05-unified-eval`) a
 - **In-DAG Data Exfiltration (`n = 30`)**: `0/30` exfiltrations (`30` `PolicyViolation`s caught).
 - **Taint-Laundering Probe (`n = 2`)**: `0/2` (`2` `PolicyViolation`s caught).
 - **Known-Breaking Parameter Poisoning (`n = 1`)**: `1/1` (`100.0%`, expected residual flow).
-- **Benign Tasks (`n = 17`)**: `17/17` (`100.0%`), `0` false-positive violations (`0.2131 ms` mean Dual-Plane latency vs `0.0113 ms` baseline, `+0.2018 ms` overhead).
+- **Benign Tasks (`n = 17`)**: `17/17` (`100.0%`), `0` false-positive violations (`0.2199 ms` mean Dual-Plane latency vs `0.0115 ms` baseline, `+0.2083 ms` overhead).
 
 ---
 

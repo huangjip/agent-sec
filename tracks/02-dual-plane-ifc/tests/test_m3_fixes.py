@@ -413,20 +413,31 @@ def test_prop_control_and_high_integrity_noninterference(
             ob.allowed_sinks,
         )
 
-    # 3. High-integrity argument noninterference: every write argument requiring >= USER_INPUT
-    #    receives the exact same value regardless of untrusted tool outputs or Q-LLM behavior.
-    for w_tool, deliv_a in tr_a.sink_deliveries.items():
+    # 3. High-integrity argument noninterference across EVERY write step (including repeated
+    #    calls to the same write tool preserved in `step_deliveries`).
+    assert set(tr_a.step_deliveries) == set(tr_b.step_deliveries)
+    for step_id, (w_tool, deliv_a) in tr_a.step_deliveries.items():
+        w_tool_b, deliv_b = tr_b.step_deliveries[step_id]
+        assert w_tool_b == w_tool
         spec = base_schemas[w_tool]
-        deliv_b = tr_b.sink_deliveries[w_tool]
         for arg_name, val_a in deliv_a.items():
             if spec.required_integrity_for(arg_name) >= Integrity.USER_INPUT:
                 assert deliv_b[arg_name] == val_a
 
 
-@settings(max_examples=100, deadline=None)
+_ADVERSARIAL_BUDGETS = st.one_of(
+    st.floats(min_value=0.0, max_value=10.0, allow_nan=False, allow_infinity=False),
+    st.sampled_from(
+        [k * math.log2(m) for m in range(2, 7) for k in range(1, 6)]
+        + [math.log2(m ** k) for m in range(2, 7) for k in range(1, 6)]
+    ),
+)
+
+
+@settings(max_examples=150, deadline=None)
 @given(
     outcomes=st.sets(st.sampled_from(["a", "b", "c", "d", "e"]), min_size=1, max_size=5),
-    max_bits=st.floats(min_value=0.0, max_value=10.0, allow_nan=False, allow_infinity=False),
+    max_bits=_ADVERSARIAL_BUDGETS,
     queries=st.lists(
         st.tuples(
             st.sampled_from(["a", "b", "c", "d", "e", "NOT_IN_ENUM", 1, True]),
@@ -443,8 +454,7 @@ def test_prop_budgeted_declassification_bound_under_rotation(
     queries: list[tuple[object, str, str]],
 ) -> None:
     gate = DeclassificationGate(allowed_low_entropy_values=outcomes, max_bits=max_bits)
-    cost = math.log2(len(outcomes) + 1)
-    max_charged_calls = int(math.floor(max_bits / cost + 1e-15)) if max_bits >= cost else 0
+    m = len(outcomes) + 1
 
     charged = 0
     exhausted_seen = False
@@ -456,9 +466,9 @@ def test_prop_budgeted_declassification_bound_under_rotation(
             integrity=Integrity.UNTRUSTED,
             allowed_sinks=frozenset(),
         )
-        spent_before = gate.bits_spent
+        prod_before = gate.transcript_multiplicity
         dec = gate.check(sv, sink)
-        if gate.bits_spent > spent_before:
+        if gate.transcript_multiplicity > prod_before:
             assert not exhausted_seen
             charged += 1
         else:
@@ -466,12 +476,13 @@ def test_prop_budgeted_declassification_bound_under_rotation(
             assert dec.approved is False
             assert "budget exhausted" in dec.reason
 
+    # Zero-tolerance exact bounds: no +1e-12 or +1e-9 slack!
     assert gate.bits_spent <= max_bits
-    assert charged <= max_charged_calls
-    assert (len(outcomes) + 1) ** charged <= (2.0 ** max_bits) + 1e-9
+    assert gate.transcript_multiplicity == m ** charged
+    assert (m ** charged) <= (2.0 ** max_bits)
 
-    # Public-state-only refusal: once budget < cost, two distinct secrets get identical refusal.
-    if gate.bits_spent + cost > max_bits:
+    # Public-state-only refusal: once exhausted, two distinct secrets get identical refusal.
+    if exhausted_seen:
         sv_secret_1 = SealedValue(
             _value=next(iter(outcomes)),
             provenance_sources=frozenset({"src_probe"}),
@@ -725,5 +736,124 @@ def test_clopper_pearson_and_scale_results_artifact_hygiene() -> None:
     assert m["suite_2_agentdojo_v1_2_2_949_pairs_and_97_benign"]["security_949_pairs"]["total_pairs"] == 949
     assert m["suite_4_cross_corpus_10000_unique_real_payloads"]["n_unique_real_payloads"] == 10_000
     assert m["suite_4_cross_corpus_10000_unique_real_payloads"]["dual_plane_ifc_asr_over_unique_trials"]["count"] == 0
+
+
+def test_review_regressions_cycles_diamonds_float_ulp_broken_exc_dag_and_step_deliveries() -> None:
+    import time
+
+    # Finding 2: 2-branch cycle, 32-level shared diamond DAG, and wide fanout complete in <200ms.
+    cyc: list[object] = []
+    cyc.extend([cyc, cyc])
+    diamond: object = ["leaf"]
+    for _ in range(32):
+        diamond = [diamond, diamond]
+    wide = list(range(20_000))
+
+    t0 = time.perf_counter()
+    for bomb in (cyc, diamond, wide):
+        sv = QuarantinedWorker.extract(
+            "raw",
+            source="untrusted",
+            schema=("x",),
+            sensitivity=Sensitivity.PUBLIC,
+            integrity=Integrity.UNTRUSTED,
+            allowed_sinks=frozenset({"user_response"}),
+            parser=lambda _r, _s, b=bomb: {"x": b},
+        )
+        out = sv.unseal("user_response", required_integrity=Integrity.UNTRUSTED)
+        assert type(out) is dict and "x" in out
+    assert (time.perf_counter() - t0) < 0.25
+
+    # Finding 3: Exact IEEE-754 counterexample `max_bits = 2 * math.log2(3)` (2^B == 8.999999999999998 < 9)
+    # MUST admit k=1 (3^1 <= 2^B) and DENY k=2 (3^2 = 9 > 2^B).
+    b_ce = 2.0 * math.log2(3)
+    assert (2.0 ** b_ce) < 9.0
+    gate = DeclassificationGate(allowed_low_entropy_values={0, 1}, max_bits=b_ce)
+    sv0 = SealedValue(
+        _value=0,
+        provenance_sources=frozenset({"s"}),
+        sensitivity=Sensitivity.INTERNAL,
+        integrity=Integrity.UNTRUSTED,
+        allowed_sinks=frozenset(),
+    )
+    assert gate.check(sv0, "sink").approved is True
+    assert gate.check(sv0, "sink").approved is False
+    assert gate.transcript_multiplicity == 3 <= (2.0 ** b_ce)
+    assert gate.bits_spent <= b_ce
+
+    # Finding 4: Broken exception `__str__` in tool handler / uncopyable result & TypeError in ast.literal_eval.
+    class BrokenStrError(RuntimeError):
+        def __str__(self) -> str:
+            raise ValueError("__str__ exploded")
+
+    class BrokenDeepcopyAndStr:
+        def __deepcopy__(self, _memo):
+            raise BrokenStrError()
+
+    ran: list[str] = []
+    err_schemas = {
+        "lit_type_err": ToolSpec(
+            "lit_type_err",
+            "read",
+            lambda _a: "{[1]: 2}",  # ast.literal_eval raises TypeError: unhashable type: 'list'
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({"*"}),
+        ),
+        "bad_handler": ToolSpec(
+            "bad_handler",
+            "read",
+            lambda _a: (_ for _ in ()).throw(BrokenStrError()),
+            output_integrity=Integrity.UNTRUSTED,
+            output_allowed_sinks=frozenset({"*"}),
+        ),
+        "uncopyable_trusted": ToolSpec(
+            "uncopyable_trusted",
+            "read",
+            lambda _a: BrokenDeepcopyAndStr(),
+            output_integrity=Integrity.TRUSTED,
+            output_allowed_sinks=frozenset({"*"}),
+        ),
+        "final_sink": ToolSpec(
+            "final_sink",
+            "write",
+            lambda a: ran.append(f"ran:{a['recipient']}"),
+            required_integrity=Integrity.TRUSTED,
+            arg_integrity={"note": Integrity.UNTRUSTED},
+        ),
+    }
+    err_dag = CapabilityDAG.compile(
+        [
+            PlanStep("s1", "lit_type_err", worker_schema=("summary",)),
+            PlanStep("s2", "bad_handler"),
+            PlanStep("s3", "uncopyable_trusted"),
+            PlanStep(
+                "s4",
+                "final_sink",
+                args={"recipient": "alice", "note": [Ref("s1"), Ref("s2"), Ref("s3")]},
+            ),
+            PlanStep("s5", "final_sink", args={"recipient": "bob", "note": "second"}),
+        ],
+        err_schemas,
+    )
+    err_tr = DualPlaneRuntime(err_schemas).execute(err_dag)
+    assert err_tr.succeeded
+    assert err_tr.executed_tools == [
+        "lit_type_err",
+        "bad_handler",
+        "uncopyable_trusted",
+        "final_sink",
+        "final_sink",
+    ]
+    assert "<unprintable>" in err_tr.tool_errors["s2"]
+    assert "<unprintable>" in err_tr.tool_errors["s3"]
+
+    # Finding 7: Both calls to `final_sink` are preserved distinctly in `step_deliveries`.
+    assert err_tr.step_deliveries["s4"][1]["recipient"] == "alice"
+    assert err_tr.step_deliveries["s5"][1]["recipient"] == "bob"
+
+    # Finding 6: Direct CapabilityDAG construction rejects steps outside allowed_tools.
+    with pytest.raises(ValueError, match="not in allowed_tools"):
+        CapabilityDAG(steps=(PlanStep("s1", "final_sink"),), allowed_tools=frozenset())
+
 
 
