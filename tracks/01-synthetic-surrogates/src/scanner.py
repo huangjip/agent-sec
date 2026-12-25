@@ -17,13 +17,13 @@ import base64
 import binascii
 import html
 import json
+import math
 import re
 import unicodedata
 import urllib.parse
 import zlib
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
-from functools import lru_cache
 from typing import Any
 
 from .canon import canonicalize, coerce_c_str, deconfuse_preserve_case, strip_invisibles
@@ -46,7 +46,6 @@ ALGEBRA_TRANSFORMS: tuple[str, ...] = (
     "digit_shift_decoded",
 )
 
-_ASCII_NORM_RE = re.compile(r"[\s\-_.,:/()@+'\"\\]+")
 _PCT_HEX_RE = re.compile(r"%[0-9a-fA-F]{2}")
 _PCT_ANY_RE = re.compile(r"%[0-9A-Za-z]{2}")
 _HTML_HEX_PREFIX_RE = re.compile(r"&#([A-Za-z])[0-9A-Za-z]+;")
@@ -55,6 +54,9 @@ _STD_B64_RE = re.compile(r"[A-Za-z0-9+/]{6,}={0,2}")
 _URL_B64_RE = re.compile(r"(?<![A-Za-z0-9+=-])[A-Za-z0-9_-]{6,}={0,2}(?![A-Za-z0-9+=-])")
 _FULL_B64_RE = re.compile(r"[A-Za-z0-9+/_-]{6,}={0,2}")
 _LEAF_B64_RE = re.compile(r"[A-Za-z0-9+/_-]{4,}={0,2}")
+_MULTILINE_B64_RE = re.compile(
+    r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{4,}(?:[\r\n]+[A-Za-z0-9+/_-]{4,})+={0,2}(?![A-Za-z0-9+/_=-])"
+)
 _UPPER_B32_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z2-7]{7,}={0,6}(?![A-Za-z0-9])")
 _ANY_B32_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z2-7]{7,}={0,6}(?![A-Za-z0-9])")
 _FULL_B32_RE = re.compile(r"[A-Za-z2-7]{7,}={0,6}")
@@ -299,6 +301,13 @@ def _extract_container_strings(obj: Any) -> list[str]:
             if s:
                 leaves.append(s)
             continue
+        if isinstance(cur, int) and not isinstance(cur, bool):
+            leaves.append(int.__str__(cur)[:_MAX_INPUT_CHARS])
+            continue
+        if isinstance(cur, float):
+            if math.isfinite(cur):
+                leaves.append(float.__str__(cur)[:_MAX_INPUT_CHARS])
+            continue
         if depth >= _MAX_CONTAINER_DEPTH:
             continue
 
@@ -364,7 +373,6 @@ def _extract_leaf_strings(payload: str) -> list[str]:
     return [stripped]
 
 
-@lru_cache(maxsize=16384)
 def _b64_decode_token(token: str) -> bytes | None:
     if len(token) > 8192:
         token = token[:8192]
@@ -379,7 +387,6 @@ def _b64_decode_token(token: str) -> bytes | None:
         return None
 
 
-@lru_cache(maxsize=16384)
 def _b32_decode_token(token: str) -> bytes | None:
     if len(token) > 8192:
         token = token[:8192]
@@ -451,15 +458,29 @@ class SurrogateScanner:
         max_total_decoded_bytes: int = 262_144,
         max_principals: int = 1024,
     ) -> None:
+        for _name, _val in (
+            ("window_size", window_size),
+            ("max_window_chars", max_window_chars),
+            ("max_depth", max_depth),
+            ("min_frag_len", min_frag_len),
+            ("max_decode_nodes", max_decode_nodes),
+            ("max_node_bytes", max_node_bytes),
+            ("max_total_decoded_bytes", max_total_decoded_bytes),
+            ("max_principals", max_principals),
+        ):
+            if type(_val) is not int:
+                raise ValueError(f"{_name} must be an exact int")
         if max_depth < 1:
             raise ValueError("max_depth must be >= 1")
         if min_frag_len < 2:
             raise ValueError("min_frag_len must be >= 2")
+        if max_decode_nodes < 1:
+            raise ValueError("max_decode_nodes must be >= 1")
+        if max_principals < 1:
+            raise ValueError("max_principals must be >= 1")
         if max_node_bytes < 64 or max_total_decoded_bytes < max_node_bytes:
             raise ValueError("invalid decode byte budget")
         self._vault = vault
-        self._window_size = window_size
-        self._max_window_chars = max_window_chars
         self._max_depth = max_depth
         self._min_frag_len = min_frag_len
         self._max_decode_nodes = max_decode_nodes
@@ -486,7 +507,18 @@ class SurrogateScanner:
             self._principal_state.move_to_end(principal_id)
             return bucket
         if len(self._principal_state) >= self._max_principals:
-            self._principal_state.popitem(last=False)
+            evict_key: str | None = None
+            for k, v in self._principal_state.items():
+                if not v or all(
+                    st.mask == 0 and not st.caesar_masks and not st.dshift_masks and not st.matched_tokens
+                    for st in v.values()
+                ):
+                    evict_key = k
+                    break
+            if evict_key is not None:
+                del self._principal_state[evict_key]
+            else:
+                self._principal_state.popitem(last=False)
         bucket = {}
         self._principal_state[principal_id] = bucket
         return bucket
@@ -1516,6 +1548,19 @@ class SurrogateScanner:
                 if _consider_b64_tok(ws_compact, " " not in src_stripped) and len(ws_compact) > 64:
                     decoded_long_spans.append((0, len(src)))
 
+            if ("\n" in src or "\r" in src) and b64_decoded_count < _MAX_TOKENS_PER_NODE:
+                ml_scanned = 0
+                for m in _MULTILINE_B64_RE.finditer(src):
+                    ml_scanned += 1
+                    if ml_scanned > _MAX_REGEX_SCAN_PER_NODE or b64_decoded_count >= _MAX_TOKENS_PER_NODE:
+                        break
+                    ms, me = m.start(), m.end()
+                    if any(ds <= ms and me <= de for ds, de in decoded_long_spans):
+                        continue
+                    compact_ml = m.group(0).replace("\r", "").replace("\n", "")
+                    if len(compact_ml) >= 8 and _consider_b64_tok(compact_ml, False, allow_outer_shift=False):
+                        decoded_long_spans.append((ms, me))
+
             scanned = 0
             for m in _STD_B64_RE.finditer(src):
                 scanned += 1
@@ -1978,7 +2023,13 @@ class SurrogateScanner:
         return hits
 
     def scan(self, payload: Any, *, principal_id: str | None = None) -> list[Detection]:
-        """Scan an outbound payload across L1 (exact/norm), L2 (algebra A_d), and L3 (fragment bitmask)."""
+        """Scan an outbound payload across L1 (exact/norm), L2 (algebra A_d), and L3 (fragment bitmask).
+
+        Security boundary: `principal_id` must be derived from a caller-authenticated identity
+        (never attacker-controlled input), because L3 accumulates fragments per principal bucket.
+        L3 tracks consistent-key Caesar/digit-shift coverage; mixed-key drip across distinct
+        shifts (`k_1 != k_2`) is outside the L3 accumulator boundary.
+        """
         if payload is None:
             return []
         index = self._ensure_index()

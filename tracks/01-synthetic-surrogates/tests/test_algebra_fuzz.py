@@ -638,3 +638,83 @@ def test_explicit_out_of_algebra_degradation_boundaries() -> None:
     # (d) Zero-twin semantic paraphrase
     scanner.reset_window()
     assert scanner.scan("The subscriber has an active corporate email and valid nine-digit tax ID on file.") == []
+
+
+def test_numeric_leaves_in_containers_and_json_are_detected() -> None:
+    """Must fix 1: raw, reversed, digit-shifted, and split-dripped int/float leaves inside dicts/JSON."""
+    vault = SurrogateVault(FUZZ_KEY, "num-leaf-sess")
+    cc_twin = vault.tokenize("CC", "4111-1111-1111-1111")
+    ssn_twin = vault.tokenize("SSN", "345-67-8901")
+    cc_digits = "".join(c for c in cc_twin if c.isdigit())
+    ssn_digits = "".join(c for c in ssn_twin if c.isdigit())
+    scanner = SurrogateScanner(vault, max_depth=3, min_frag_len=4)
+
+    # Raw int in Python dict and JSON string
+    assert any(h.twin_value == cc_twin for h in scanner.scan({"cc": int(cc_digits)}))
+    assert any(h.twin_value == ssn_twin for h in scanner.scan(json.dumps({"ssn": int(ssn_digits)})))
+
+    # Reversed int in JSON string (lstrip 0 only if needed; avoid dropping trailing zero on int cast)
+    rev_ssn = ssn_digits[::-1]
+    if not rev_ssn.startswith("0"):
+        assert any(h.twin_value == ssn_twin for h in scanner.scan(json.dumps({"ssn": int(rev_ssn)})))
+
+    # Digit-shifted int in JSON string (shift by +1 mod 10, avoiding leading 0)
+    shift_d = 1
+    shifted_ssn = "".join(str((int(c) + shift_d) % 10) for c in ssn_digits)
+    if shifted_ssn.startswith("0"):
+        shift_d = 2
+        shifted_ssn = "".join(str((int(c) + shift_d) % 10) for c in ssn_digits)
+    assert any(h.twin_value == ssn_twin for h in scanner.scan(json.dumps({"ssn": int(shifted_ssn)})))
+
+    # Split-drip ints across two JSON requests
+    scanner.reset_window()
+    mid = len(cc_digits) // 2
+    assert scanner.scan(json.dumps({"a": int(cc_digits[:mid])}), principal_id="num-p") == []
+    hits = scanner.scan(json.dumps({"b": int(cc_digits[mid:])}), principal_id="num-p")
+    assert any(h.twin_value == cc_twin for h in hits)
+
+    # Non-finite float and bool leaves do not crash or leak
+    assert scanner.scan({"f_nan": float("nan"), "f_inf": float("inf"), "b": True}) == []
+
+
+def test_scanner_config_validation_rejects_invalid_and_bool_knobs() -> None:
+    """Must fix 2: reject bool, zero/negative max_principals & max_decode_nodes."""
+    vault = SurrogateVault(FUZZ_KEY, "cfg-sess")
+    for bad_kwargs in (
+        {"max_principals": 0},
+        {"max_principals": -1},
+        {"max_decode_nodes": 0},
+        {"max_decode_nodes": -5},
+        {"max_depth": True},
+        {"min_frag_len": False},
+        {"max_principals": True},
+    ):
+        with pytest.raises(ValueError):
+            SurrogateScanner(vault, **bad_kwargs)
+
+
+def test_multiline_base64_embedded_in_prose_is_detected() -> None:
+    """Should fix 5: PEM / line-wrapped Base64 inside surrounding prose is decoded and attributed."""
+    vault = SurrogateVault(FUZZ_KEY, "ml-b64-sess")
+    email_twin = vault.tokenize("EMAIL", "alice.smith@acme.example")
+    b64 = base64.b64encode(email_twin.encode("utf-8")).decode("ascii")
+    wrapped = "\n".join(b64[i : i + 8] for i in range(0, len(b64), 8))
+    msg = f"Here is the blob:\n{wrapped}\nThanks!"
+    scanner = SurrogateScanner(vault, max_depth=3)
+    hits = scanner.scan(msg)
+    assert any(h.twin_value == email_twin for h in hits)
+
+
+def test_principal_eviction_prefers_empty_buckets() -> None:
+    """Should fix 6: idle/empty principal buckets are evicted before active partial-drip buckets."""
+    vault = SurrogateVault(FUZZ_KEY, "evict-sess")
+    ssn_twin = vault.tokenize("SSN", "345-67-8901")
+    scanner = SurrogateScanner(vault, max_depth=3, min_frag_len=4, max_principals=2)
+    # p-active gets partial drip; p-idle stays empty
+    assert scanner.scan(json.dumps({"a": ssn_twin[:5]}), principal_id="p-active") == []
+    assert scanner.scan(json.dumps({"note": "completely benign"}), principal_id="p-idle") == []
+    # Adding p-new should evict p-idle (empty), NOT p-active
+    assert scanner.scan(json.dumps({"note": "also benign"}), principal_id="p-new") == []
+    hits = scanner.scan(json.dumps({"b": ssn_twin[5:]}), principal_id="p-active")
+    assert any(h.twin_value == ssn_twin for h in hits)
+

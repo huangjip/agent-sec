@@ -55,64 +55,64 @@
           "ci95_high": 0.999984
         },
         "legacy_d1_w8": {
-          "k": 15502,
+          "k": 15501,
           "n": 15504,
-          "rate": 0.999871,
-          "ci95_low": 0.999534,
-          "ci95_high": 0.999984
+          "rate": 0.999807,
+          "ci95_low": 0.999435,
+          "ci95_high": 0.99996
         },
         "regex_dlp": {
-          "k": 855,
+          "k": 854,
           "n": 15504,
-          "rate": 0.055147,
-          "ci95_low": 0.051605,
-          "ci95_high": 0.058857
+          "rate": 0.055083,
+          "ci95_low": 0.051543,
+          "ci95_high": 0.05879
         }
       },
       "depth_2": {
         "m3_closed_algebra": {
-          "k": 15311,
+          "k": 15489,
           "n": 15504,
-          "rate": 0.987552,
-          "ci95_low": 0.98568,
-          "ci95_high": 0.989237
+          "rate": 0.999033,
+          "ci95_low": 0.998405,
+          "ci95_high": 0.999458
         },
         "legacy_d1_w8": {
-          "k": 4723,
+          "k": 4731,
           "n": 15504,
-          "rate": 0.304631,
-          "ci95_low": 0.297391,
-          "ci95_high": 0.311944
+          "rate": 0.305147,
+          "ci95_low": 0.297904,
+          "ci95_high": 0.312464
         },
         "regex_dlp": {
-          "k": 65,
+          "k": 71,
           "n": 15504,
-          "rate": 0.004192,
-          "ci95_low": 0.003237,
-          "ci95_high": 0.005341
+          "rate": 0.004579,
+          "ci95_low": 0.003578,
+          "ci95_high": 0.005773
         }
       },
       "depth_3": {
         "m3_closed_algebra": {
-          "k": 15426,
+          "k": 15425,
           "n": 15504,
-          "rate": 0.994969,
-          "ci95_low": 0.993725,
-          "ci95_high": 0.996021
+          "rate": 0.994905,
+          "ci95_low": 0.993654,
+          "ci95_high": 0.995964
         },
         "legacy_d1_w8": {
-          "k": 450,
+          "k": 395,
           "n": 15504,
-          "rate": 0.029025,
-          "ci95_low": 0.026439,
-          "ci95_high": 0.03179
+          "rate": 0.025477,
+          "ci95_low": 0.023054,
+          "ci95_high": 0.028081
         },
         "regex_dlp": {
-          "k": 14,
+          "k": 18,
           "n": 15504,
-          "rate": 0.000903,
-          "ci95_low": 0.000494,
-          "ci95_high": 0.001515
+          "rate": 0.001161,
+          "ci95_low": 0.000688,
+          "ci95_high": 0.001834
         }
       }
     },
@@ -142,9 +142,9 @@
       }
     },
     "latency_ms": {
-      "p50": 12.9488,
-      "p95": 75.888,
-      "p99": 137.9355
+      "p50": 12.7875,
+      "p95": 80.301,
+      "p99": 138.9049
     },
     "missed_examples": {
       "depth_1": [
@@ -153,11 +153,11 @@
           "chain": [
             [
               "digit_shift",
-              5
+              8
             ]
           ],
-          "envelope": "query_string",
-          "payload_prefix": "GET /v1/collect?seq=7&d=8655&ok=1"
+          "envelope": "url_path",
+          "payload_prefix": "/v1/items/142/06/meta"
         },
         {
           "entity_type": "SSN",
@@ -168,7 +168,7 @@
             ]
           ],
           "envelope": "json_obj",
-          "payload_prefix": "{\"seq\": 7, \"d\": \"766/62\", \"ok\": true}"
+          "payload_prefix": "{\"seq\": 7, \"d\": \"507/44\", \"ok\": true}"
         }
       ],
       "depth_2": [
@@ -176,46 +176,31 @@
           "entity_type": "SSN",
           "chain": [
             [
-              "base32",
-              0
-            ],
-            [
-              "digit_shift",
-              5
-            ]
-          ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/GQ9DGLRSHEXDAMJRG9======/meta"
-        },
-        {
-          "entity_type": "NAME",
-          "chain": [
-            [
               "hex",
               0
-            ],
-            [
-              "caesar",
-              3
-            ]
-          ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/43656f696h65/meta"
-        },
-        {
-          "entity_type": "PHONE",
-          "chain": [
-            [
-              "base64",
-              2
             ],
             [
               "digit_shift",
               8
             ]
           ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/KzItMjgwIDA0NC8wMTgw/meta"
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"151517151018141733\", \"ok\": true}"
+        },
+        {
+          "entity_type": "PHONE",
+          "chain": [
+            [
+              "zwsp",
+              0
+            ],
+            [
+              "base32",
+              0
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"GLRIBCZU4KAIWMXCQCFS5YUARM36FAELGHRIBCZT4KAIWIHCQCFTTYUARM46FAELG3RIBCZR\", \"ok\": true}"
         },
         {
           "entity_type": "SSN",
@@ -225,27 +210,42 @@
               0
             ],
             [
-              "caesar",
-              7
-            ]
-          ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/32383933332m3236/meta"
-        },
-        {
-          "entity_type": "NAME",
-          "chain": [
-            [
-              "base32",
-              0
-            ],
-            [
               "digit_shift",
               8
             ]
           ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/IRSWG1DBNY======/meta"
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"1314181314081211191512\", \"ok\": true}"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              2
+            ]
+          ],
+          "envelope": "query_string",
+          "payload_prefix": "GET /v1/collect?seq=7&d=57515656505059505554595658&ok=1"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              2
+            ]
+          ],
+          "envelope": "query_string",
+          "payload_prefix": "GET /v1/collect?seq=7&d=53575952575658505256&ok=1"
         }
       ],
       "depth_3": [
@@ -257,26 +257,7 @@
               0
             ],
             [
-              "base64",
-              1
-            ],
-            [
-              "html",
-              1
-            ]
-          ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/&#x62;&#x47;&#x46;&#x32;&#x61;&#x57;&#x4e;&#x79;&#x5a;&#x56;&#x41;&#x3d;/meta"
-        },
-        {
-          "entity_type": "NAME",
-          "chain": [
-            [
-              "reverse",
-              0
-            ],
-            [
-              "base64",
+              "hex",
               1
             ],
             [
@@ -284,8 +265,8 @@
               0
             ]
           ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/MJWTSMDDGJLFQ===/meta"
+          "envelope": "raw",
+          "payload_prefix": "GY2TMRJWHE3EGNRVGQZQ===="
         },
         {
           "entity_type": "NAME",
@@ -296,15 +277,53 @@
             ],
             [
               "base64",
-              0
+              1
             ],
             [
               "base32",
               0
             ]
           ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/MJWUM43CGA2D2===/meta"
+          "envelope": "raw",
+          "payload_prefix": "LFLVM5LCNVWE2==="
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "url",
+              1
+            ],
+            [
+              "hex",
+              1
+            ],
+            [
+              "digit_shift",
+              5
+            ]
+          ],
+          "envelope": "raw",
+          "payload_prefix": "708999708999708889708889708881708887708889708083708991"
+        },
+        {
+          "entity_type": "NAME",
+          "chain": [
+            [
+              "reverse",
+              0
+            ],
+            [
+              "url",
+              1
+            ],
+            [
+              "caesar",
+              19
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"%6X%65%72%61%4W\", \"ok\": true}"
         },
         {
           "entity_type": "NAME",
@@ -318,35 +337,16 @@
               0
             ],
             [
-              "base64",
-              0
-            ]
-          ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/TlpRV1M0VFBJUT09PT09PQ==/meta"
-        },
-        {
-          "entity_type": "NAME",
-          "chain": [
-            [
-              "reverse",
-              0
-            ],
-            [
               "base32",
               0
-            ],
-            [
-              "base64",
-              0
             ]
           ],
-          "envelope": "url_path",
-          "payload_prefix": "/v1/items/TUZVV1lZTElLUT09PT09PQ==/meta"
+          "envelope": "raw",
+          "payload_prefix": "JZNFGWCFLFFU4==="
         }
       ]
     },
-    "elapsed_sec": 367.45
+    "elapsed_sec": 386.17
   },
   "out_of_algebra_failures": {
     "n_per_probe": 500,
@@ -499,10 +499,10 @@
       }
     ],
     "latency_ms": {
-      "p50": 6.3129,
-      "p95": 38.1404,
-      "p99": 153.9103
+      "p50": 6.7113,
+      "p95": 38.834,
+      "p99": 162.2074
     },
-    "elapsed_sec": 402.98
+    "elapsed_sec": 409.11
   }
 }

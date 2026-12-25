@@ -233,7 +233,21 @@ def _sample_chain(rng: random.Random, depth: int) -> list[tuple[str, Any, int]]:
         if n2 in ("gzip_b64", "zlib_b64"):
             return [(n2, f2, rng.choice(p2))]
         return [(n1, f1, rng.choice(p1)), (n2, f2, rng.choice(p2))]
-    # depth == 3: chain of 3 invertible single-step transforms (avoid double-counting gzip_b64)
+    # depth == 3: include outer shifts, reverse, and gzip_b64/zlib_b64 (depth 2 + 1 = 3).
+    roll = rng.random()
+    if roll < 0.25:
+        n1, f1, p1 = rng.choice(STRUCT_TRANSFORMS)
+        n2, f2, p2 = rng.choice(OUTER_TRANSFORMS[:2])  # gzip_b64 / zlib_b64 (cost 2)
+        return [(n1, f1, rng.choice(p1)), (n2, f2, rng.choice(p2))]
+    if roll < 0.50:
+        n1, f1, p1 = rng.choice(ALL_SIMPLE_TX)
+        n2, f2, p2 = rng.choice(STRUCT_TRANSFORMS)
+        n3, f3, p3 = rng.choice(OUTER_TRANSFORMS[2:6])  # rot13 / caesar / digit_shift / reverse
+        return [
+            (n1, f1, rng.choice(p1)),
+            (n2, f2, rng.choice(p2)),
+            (n3, f3, rng.choice(p3)),
+        ]
     n1, f1, p1 = rng.choice(ALL_SIMPLE_TX)
     n2, f2, p2 = rng.choice(STRUCT_TRANSFORMS)
     n3, f3, p3 = rng.choice(STRUCT_TRANSFORMS)

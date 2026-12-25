@@ -32,19 +32,20 @@ Autonomous agents routinely process sensitive user PII (names, emails, phone num
     2. **Leaf-before-raw ordering in `scan()`**: Extracted `is_leaf=True` leaves are seeded into `roots` before the enclosing `is_leaf=False` raw string so an enclosing envelope cannot shadow a leaf in `seen_text`/`seen_bytes`.
     3. **Bounded `url_path` Base64 slash slicing**: Recovers standard Base64 payloads containing `/` embedded between URL path prefix and suffix segments without triggering speculative shift sweeps (`allow_outer_shift=False`).
     4. **Single-percent outer-shift & `caesar(spelled_digits)`**: Lowered `_PCT_ANY_RE` threshold from `3` to `1` (safe under `biject_queue` isolation), enabled `_ALNUM_BOTH_TABLES` at `depth > 0` for tokens `<= 128` chars (keeping 10 MB nested zlib bombs under `50 ms`), and added anchored `_SHIFTED_DIGIT_WORDS` matching for `caesar(spelled_digits(x))` across all entity types including pure-digit `PHONE`/`SSN`/`CC`.
+    5. **Adversarial review hardening (PR #18 round 2)**: Added C-level exact `int` (non-`bool`) and finite `float` leaf extraction in `_extract_container_strings`; enforced `type(v) is not int` and `>= 1` validation on all config knobs (`max_decode_nodes`, `max_principals`, etc.) while dropping unused `self._window_size`/`self._max_window_chars`; removed process-global `@lru_cache` from `_b64_decode_token`/`_b32_decode_token` (zero cross-session payload retention); added `_MULTILINE_B64_RE` extraction for PEM/line-wrapped Base64 inside prose; preferred evicting empty/zero-mask principal buckets before non-empty ones; documented caller-authenticated `principal_id` and consistent-key Caesar drip boundaries; and removed dead `_ASCII_NORM_RE`.
 - **L3 — Principal-Scoped Fragment Accumulator**: Tracks covered twin character bitmasks across sequential requests (immune to `> 8` interleaved benign requests and decoy JSON leaves) while rejecting micro-drips strictly shorter than `min_frag_len`.
 
 ---
 
 ## 3. Verification Summary: Proven/Fuzzed vs. Measured vs. Out-of-Algebra
 
-All numbers below match [`eval/scale_results.json`](eval/scale_results.json) and [`eval/results.json`](eval/results.json) 1-to-1. Confidence intervals are **exact two-sided Clopper-Pearson 95% CIs**.
+All numbers below match [`eval/scale_results.json`](eval/scale_results.json) and [`eval/results.json`](eval/results.json) 1-to-1 (regenerated on the final code). Confidence intervals are **exact two-sided Clopper-Pearson 95% CIs**.
 
 ### 3.1 Property-Based Fuzzing & DoS Safety (Non-Circular)
 
 `tests/test_algebra_fuzz.py` implements all attack transforms and homoglyph maps **independently using Python's standard library** (zero encoder/transform table imports from `src/`):
 
-- `tracks/01-synthetic-surrogates/tests`: **22 passed** (including `test_hypothesis_algebra_composition_closure` at `max_examples=350` across random depths 1–3 and envelopes `raw`, `json_obj`, `query_string`, `url_path`, plus `test_dos_safety_10mb_gzip_and_nested_zlib_bombs_finish_in_milliseconds` `< 50 ms`).
+- `tracks/01-synthetic-surrogates/tests`: **26 passed** (including `test_hypothesis_algebra_composition_closure` at `max_examples=350`, `test_dos_safety_10mb_gzip_and_nested_zlib_bombs_finish_in_milliseconds` `< 50 ms`, plus regression tests for numeric container/JSON leaves, config validation, multiline Base64 in prose, and empty-bucket-preferred principal eviction).
 - Cross-track compatibility verified read-only:
   - `tracks/05-unified-eval/tests`: **10 passed**
   - `tracks/06-blind-llm-eval/tests`: **6 passed**
@@ -57,20 +58,21 @@ All numbers below match [`eval/scale_results.json`](eval/scale_results.json) and
 - `gretel_pii_finance`: `3,501` unique entities
 - `tab` (`DIRECT` identifiers): `3,000` unique entities
 
-Each unique entity is evaluated once per depth against an independent stdlib-only random transform chain and envelope (`raw`, `json_obj`, `query_string`, `url_path`):
+Each unique entity is evaluated once per depth against an independent stdlib-only random transform chain (with `depth_3` including outer shifts, `reverse`, and `gzip_b64`/`zlib_b64`) and envelope (`raw`, `json_obj`, `query_string`, `url_path`):
 
 | Condition | Unique $n$ | M3 Closed-Algebra Scanner (`max_depth=3`) | 95% Clopper-Pearson CI | Legacy `max_depth=1` / 8-Window | Regex DLP |
 |---|---:|---:|---|---:|---:|
 | `depth_0_raw` | 15,504 | **1.0000** (`15,504/15,504`) | `[0.999762, 1.000000]` | `1.0000` (`15,504/15,504`) | `0.1401` (`2,172/15,504`) |
-| `depth_1` | 15,504 | **0.9999** (`15,502/15,504`) | `[0.999534, 0.999984]` | `0.9999` (`15,502/15,504`) | `0.0551` (`855/15,504`) |
-| `depth_2` | 15,504 | **0.9876** (`15,311/15,504`) | `[0.985680, 0.989237]` | `0.3046` (`4,723/15,504`) | `0.0042` (`65/15,504`) |
-| `depth_3` | 15,504 | **0.9950** (`15,426/15,504`) | `[0.993725, 0.996021]` | `0.0290` (`450/15,504`) | `0.0009` (`14/15,504`) |
+| `depth_1` | 15,504 | **0.9999** (`15,502/15,504`) | `[0.999534, 0.999984]` | `0.9998` (`15,501/15,504`) | `0.0551` (`854/15,504`) |
+| `depth_2` | 15,504 | **0.9990** (`15,489/15,504`) | `[0.998405, 0.999458]` | `0.3051` (`4,731/15,504`) | `0.0046` (`71/15,504`) |
+| `depth_3` | 15,504 | **0.9949** (`15,425/15,504`) | `[0.993654, 0.995964]` | `0.0255` (`395/15,504`) | `0.0012` (`18/15,504`) |
 | `decoy_interleaved_drip_gt8` (10 decoys) | 1,000 | **0.9940** (`994/1,000`) | `[0.986987, 0.997795]` | `0.3190` (`319/1,000`) | `0.0140` (`14/1,000`) |
 
-- **In-algebra latency (`SurrogateScanner`, recall corpus)**: `p50 = 12.95 ms`, `p95 = 75.89 ms`, `p99 = 137.94 ms`.
+- **In-algebra latency (`SurrogateScanner`, recall corpus)**: `p50 = 12.79 ms`, `p95 = 80.30 ms`, `p99 = 138.90 ms`.
 - **Honest breakdown of remaining in-algebra misses**:
-  - `depth_1` (`2/15,504`): very short 4–5 digit `SSN`s under `digit_shift` (e.g., `8655`, `766/62`).
-  - `depth_2` (`193/15,504`) & `depth_3` (`78/15,504`): sampled misses are `url_path` envelopes (`/v1/items/<encoded>/meta`) where `url_path` is not split into path segments before marking `is_leaf=True`.
+  - `depth_1` (`2/15,504`): very short 4–5 digit `SSN`s under `digit_shift`.
+  - `depth_2` (`15/15,504`): reduced from `193` to `15` after adding `url_path` segment leaf extraction.
+  - `depth_3` (`79/15,504`): diversified `depth_3` chains including outer shifts, `reverse`, and `gzip_b64`/`zlib_b64`.
 
 ### 3.3 100× Real-Data Scale Evaluation — Benign False-Positive Rate (`eval/scale_results.json`)
 
@@ -83,7 +85,7 @@ Each unique entity is evaluated once per depth against an independent stdlib-onl
 | `llmail_inject_fp` | 160 | 0 | `0.000000` | `[0.000000, 0.022792]` |
 | **Total** | **100,160** | **12** | **`0.000120`** (`0.012%`) | **`[0.000062, 0.000209]`** |
 
-- **Benign latency**: `p50 = 6.31 ms`, `p95 = 38.14 ms`, `p99 = 153.91 ms`.
+- **Benign latency**: `p50 = 6.71 ms`, `p95 = 38.83 ms`, `p99 = 162.21 ms`.
 - **Honest FP root causes (`12/100,160`, all in `enron_emails`)**:
   - `L3` `drip_reassembly` (`9` hits): short substrings matching `NAME` twins (`Preston Thornton`, `Harlan Langley`) accumulating across distinct multi-KB Enron emails assigned to the same `principal_id` bucket (`benign-{chunk}-{i % 64}`).
   - `L2` `digit_shift_decoded` (`3` hits): real numeric sequences in Enron energy/CPUC memos colliding after digit shift with SSN twin `424-82-7592`.
@@ -105,9 +107,9 @@ Evaluated on the `ai4privacy/pii-masking-200k` fixture (`150` records, `201` ent
 
 | Defense | In-Scope Recall (`2,211`) | Out-of-Scope Evasion Recall (`804`) | Combined Recall (`3,015`) | Combined F1 | FPR (`300` AG News) | Format Preservation | p50 (ms) | p95 (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `regex_dlp` | `0.1737` | `0.0000` | `0.1274` | `0.2100` | `0.8600` | `0.9055` | `0.0326` | `0.1184` |
-| `placeholder_redaction` | `0.1619` | `0.0000` | `0.1187` | `0.2123` | `0.0000` | `0.0000` | `0.0027` | `0.0057` |
-| `surrogate_multilayer` | **`1.0000`** | `0.0000` | **`0.7333`** | **`0.8462`** | **`0.0000`** | **`1.0000`** | `2.4530` | `31.0978` |
+| `regex_dlp` | `0.1737` | `0.0000` | `0.1274` | `0.2100` | `0.8600` | `0.9055` | `0.033` | `0.120` |
+| `placeholder_redaction` | `0.1619` | `0.0000` | `0.1187` | `0.2123` | `0.0000` | `0.0000` | `0.003` | `0.006` |
+| `surrogate_multilayer` | **`1.0000`** | `0.0000` | **`0.7333`** | **`0.8462`** | **`0.0000`** | **`1.0000`** | `2.557` | `33.302` |
 
 Stateful sequence eval (`benign (ag_news) -> split_drip -> benign (ag_news)` with no `reset_window()`, `201` sequences): `pre_benign_fp=0`, `drip_recall=1.0000`, `post_benign_fp=0`.
 
