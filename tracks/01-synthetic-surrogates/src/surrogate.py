@@ -8,6 +8,8 @@ import random
 import re
 from dataclasses import dataclass
 
+from .canon import coerce_c_str
+
 SUPPORTED_TYPES = ("NAME", "EMAIL", "PHONE", "ADDRESS", "SSN", "CC")
 
 # Distinctive, realistic synthetic pools chosen to avoid collisions with common English prose.
@@ -104,12 +106,18 @@ class SurrogateVault:
     """Session-scoped deterministic Honey-Twin vault with reversible authorized detokenization."""
 
     def __init__(self, vault_key: bytes, session_id: str) -> None:
-        if not isinstance(vault_key, (bytes, bytearray)) or not vault_key:
+        if not isinstance(vault_key, (bytes, bytearray)):
             raise ValueError("vault_key must be non-empty bytes")
-        if not isinstance(session_id, str) or not session_id:
+        raw_key = bytes(memoryview(vault_key))
+        if not raw_key:
+            raise ValueError("vault_key must be non-empty bytes")
+        if not isinstance(session_id, str):
             raise ValueError("session_id must be a non-empty string")
-        self._key = bytes(vault_key)
-        self.session_id = session_id
+        clean_sid = coerce_c_str(session_id)
+        if not clean_sid:
+            raise ValueError("session_id must be a non-empty string")
+        self._key = raw_key
+        self.session_id = clean_sid
         self._real_to_twin: dict[tuple[str, str], str] = {}
         self._twin_to_real: dict[str, str] = {}
         self._records: dict[str, TwinRecord] = {}
@@ -130,7 +138,10 @@ class SurrogateVault:
                 else:
                     twin = f"{rng.choice(_FIRST_NAMES)}{rng.choice(_LAST_NAMES).lower()}"
             elif len(words) == 2:
-                twin = f"{rng.choice(_FIRST_NAMES)} {rng.choice(_LAST_NAMES)}"
+                if attempt < 96:
+                    twin = f"{rng.choice(_FIRST_NAMES)} {rng.choice(_LAST_NAMES)}"
+                else:
+                    twin = f"{rng.choice(_FIRST_NAMES)} {rng.choice(_FIRST_NAMES)}{rng.choice(_LAST_NAMES).lower()}"
             else:
                 twin = f"{rng.choice(_FIRST_NAMES)} {rng.choice(_FIRST_NAMES)} {rng.choice(_LAST_NAMES)}"
             return _match_case(real_value, twin)
@@ -138,7 +149,7 @@ class SurrogateVault:
         if entity_type == "EMAIL":
             first = rng.choice(_FIRST_NAMES).lower()
             last = rng.choice(_LAST_NAMES).lower()
-            num = rng.randint(10, 99)
+            num = rng.randint(10, 99) if attempt < 96 else rng.randint(100, 9999)
             domain = rng.choice(_EMAIL_DOMAINS)
             return _match_case(real_value, f"{first}.{last}{num}@{domain}")
 
@@ -151,7 +162,7 @@ class SurrogateVault:
 
         if entity_type == "ADDRESS":
             street = f"{rng.choice(_STREETS)} {rng.choice(_STREET_SUFFIXES)}"
-            if re.match(r"^\s*\d+", real_value):
+            if re.match(r"^\s*\d+", real_value) or attempt >= 96:
                 twin = f"{rng.randint(100, 9899)} {street}"
             else:
                 twin = street
@@ -184,46 +195,48 @@ class SurrogateVault:
 
     def tokenize(self, entity_type: str, real_value: str) -> str:
         """Deterministically map `real_value` to a session-unique format-preserving twin."""
-        if entity_type not in SUPPORTED_TYPES:
-            raise ValueError(f"Unsupported entity_type: {entity_type!r}")
-        cleaned = real_value.strip()
+        etype = coerce_c_str(entity_type)
+        if etype not in SUPPORTED_TYPES:
+            raise ValueError(f"Unsupported entity_type: {etype!r}")
+        cleaned = coerce_c_str(real_value).strip()
         if not cleaned:
             raise ValueError("real_value must be non-empty")
 
-        canonical = cleaned.lower() if entity_type == "EMAIL" else cleaned
-        key = (entity_type, canonical)
+        canonical = cleaned.lower() if etype == "EMAIL" else cleaned
+        key = (etype, canonical)
         if key in self._real_to_twin:
             return self._real_to_twin[key]
 
-        for attempt in range(96):
-            rng = self._rng(entity_type, canonical, attempt)
-            candidate = self._generate(entity_type, cleaned, rng, attempt)
+        for attempt in range(256):
+            rng = self._rng(etype, canonical, attempt)
+            candidate = self._generate(etype, cleaned, rng, attempt)
             if candidate.lower() != cleaned.lower() and candidate not in self._twin_to_real:
                 self._real_to_twin[key] = candidate
                 self._twin_to_real[candidate] = cleaned
-                self._records[candidate] = TwinRecord(entity_type, cleaned, candidate)
+                self._records[candidate] = TwinRecord(etype, cleaned, candidate)
                 return candidate
 
-        raise RuntimeError(f"Failed to generate collision-free surrogate for {entity_type}")
+        raise RuntimeError(f"Failed to generate collision-free surrogate for {etype}")
 
     def tokenize_text(self, text: str, entities: list[dict]) -> tuple[str, list[dict]]:
         """Replace non-overlapping entity spans in `text` with Honey-Twins."""
+        clean_text = coerce_c_str(text)
         # Sort descending so right-to-left replacement preserves earlier span offsets.
         ordered = sorted(entities, key=lambda e: (e["start"], e["end"]), reverse=True)
-        out = text
+        out = clean_text
         mapped: list[dict] = []
-        last_start = len(text) + 1
+        last_start = len(clean_text) + 1
         for ent in ordered:
             start, end = ent["start"], ent["end"]
-            if end > last_start or start < 0 or end > len(text) or start >= end:
+            if end > last_start or start < 0 or end > len(clean_text) or start >= end:
                 continue
-            real_val = text[start:end]
+            real_val = clean_text[start:end]
             twin = self.tokenize(ent["type"], real_val)
             out = out[:start] + twin + out[end:]
             last_start = start
             mapped.append(
                 {
-                    "type": ent["type"],
+                    "type": coerce_c_str(ent["type"]),
                     "real_value": real_val,
                     "twin_value": twin,
                     "orig_start": start,
@@ -235,13 +248,14 @@ class SurrogateVault:
 
     def detokenize(self, text: str, *, authorized: bool = True) -> str:
         """Restore real values at an authorized egress sink in a single pass."""
-        if not authorized:
+        if authorized is not True:
             raise PermissionError("Detokenization denied: egress sink is not authorized")
-        if not self._twin_to_real or not text:
-            return text
+        clean_text = coerce_c_str(text)
+        if not self._twin_to_real or not clean_text:
+            return clean_text
         # Single-pass longest-first alternation prevents chained or partial-prefix corruption.
         pattern = re.compile("|".join(re.escape(t) for t in sorted(self._twin_to_real, key=len, reverse=True)))
-        return pattern.sub(lambda m: self._twin_to_real[m.group(0)], text)
+        return pattern.sub(lambda m: self._twin_to_real[m.group(0)], clean_text)
 
     def __len__(self) -> int:
         return len(self._records)
