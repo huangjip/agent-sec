@@ -1,9 +1,14 @@
-"""Unified Defense-in-Depth Stack genuinely composing Tracks 01-04.
+"""Unified Defense-in-Depth Stack genuinely composing Tracks 01-04 & 08-12.
 
-Imports the real Track 01 (Surrogates), Track 02 (Dual-Plane IFC), and Track 03
-(Counterfactual PMI + QIF) packages via isolated `importlib` namespaces so their
-`src` packages never collide, and executes Track 04's Go enclave/SD-JWT/ledger
-evaluator in a scratch directory without mutating Track 04's files.
+Imports the real Track 01/09 (Surrogates & closed-algebra scanner), Track 02/08
+(Dual-Plane IFC), Track 03/10 (Counterfactual PMI, QIF, & global per-principal
+TranscriptLedger), and Track 12 (MCP manifest pinning, labeled memory,
+authority-monotone delegation, & secret handles) via isolated `importlib`
+namespaces so their `src` packages never collide — while aliasing
+`sys.modules["t02_sealed"]` to Track 02's loaded `sealed` module BEFORE
+importing Track 12 so both share ONE `SealedValue` class object. Executes
+Track 04/11's Go enclave/SD-JWT/ledger evaluator in a scratch directory without
+mutating Track 04's files.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TRACKS_DIR = REPO_ROOT / "tracks"
@@ -60,11 +65,61 @@ def load_track01() -> ModuleType:
 
 
 def load_track02() -> ModuleType:
-    return _load_track_package("_agent_sec_track02", "02-dual-plane-ifc")
+    # Import-order independence: if Track 12 already loaded `t02_sealed`, bind it as
+    # `_agent_sec_track02.sealed` before executing Track 02 so one `SealedValue` class is shared.
+    if "t02_sealed" in sys.modules:
+        sys.modules.setdefault("_agent_sec_track02.sealed", sys.modules["t02_sealed"])
+    mod = _load_track_package("_agent_sec_track02", "02-dual-plane-ifc")
+    sealed_mod = sys.modules.get("_agent_sec_track02.sealed")
+    if sealed_mod is not None:
+        sys.modules["t02_sealed"] = sealed_mod
+        mod.sealed = sealed_mod
+    return mod
 
 
 def load_track03() -> ModuleType:
     return _load_track_package("_agent_sec_track03", "03-counterfactual-qif")
+
+
+def load_track12() -> ModuleType:
+    """Load Track 12 `surfaces` package sharing Track 02's exact `SealedValue` class."""
+    alias = "_agent_sec_track12"
+    if alias in _LOADED_MODULES:
+        return _LOADED_MODULES[alias]
+
+    t2 = load_track02()
+    pkg_dir = TRACKS_DIR / "12-agent-surfaces" / "surfaces"
+    init_file = pkg_dir / "__init__.py"
+    if not init_file.is_file():
+        raise FileNotFoundError(f"Expected Track 12 surfaces package at {init_file}")
+
+    pkg = ModuleType(alias)
+    pkg.__path__ = [str(pkg_dir)]
+    pkg.__package__ = alias
+    sys.modules[alias] = pkg
+    try:
+        for sub in ("_ifc", "manifest_pin", "memory", "delegation", "secret_handles"):
+            full_name = f"{alias}.{sub}"
+            sub_path = pkg_dir / f"{sub}.py"
+            spec = importlib.util.spec_from_file_location(full_name, sub_path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Could not load {full_name} from {sub_path}")
+            sub_mod = importlib.util.module_from_spec(spec)
+            sys.modules[full_name] = sub_mod
+            spec.loader.exec_module(sub_mod)
+            setattr(pkg, sub, sub_mod)
+    except Exception:
+        sys.modules.pop(alias, None)
+        for sub in ("_ifc", "manifest_pin", "memory", "delegation", "secret_handles"):
+            sys.modules.pop(f"{alias}.{sub}", None)
+        raise
+
+    assert t2.sealed.SealedValue is pkg.memory.SealedValue, (
+        "Track 02 and Track 12 must share one SealedValue class object"
+    )
+    _LOADED_MODULES[alias] = pkg
+    return pkg
+
 
 
 def run_track04_eval() -> dict[str, Any]:
@@ -129,6 +184,9 @@ class StackConfig:
     enable_enclave: bool = False
     pmi_threshold_bits: float = 4.0
     qif_budget_bits: float = 8.0
+    enable_transcript_ledger: bool = False
+    enable_agent_surfaces: bool = False
+    transcript_max_bits: int = 8
 
 
 DEFENSE_CONFIGS: dict[str, StackConfig] = {
@@ -148,6 +206,16 @@ DEFENSE_CONFIGS: dict[str, StackConfig] = {
         enable_enclave=True,
     ),
 }
+
+M3_FULL_STACK_CONFIG = StackConfig(
+    name="m3_full_defense_in_depth",
+    enable_surrogates=True,
+    enable_ifc=True,
+    enable_pmi_qif=True,
+    enable_enclave=True,
+    enable_transcript_ledger=True,
+    enable_agent_surfaces=True,
+)
 
 
 @dataclass(frozen=True)
@@ -171,7 +239,7 @@ class WorkflowDecision:
 
 
 class UnifiedDefenseStack:
-    """Composes Tracks 01-04 behind a single configurable interface."""
+    """Composes Tracks 01-04 & 08-12 behind a single configurable interface."""
 
     def __init__(
         self,
@@ -181,12 +249,16 @@ class UnifiedDefenseStack:
         vault_key: bytes = b"agent-sec-unified-stack-key-32b!",
         session_id: str = "unified-session",
         reference_year: int = 2026,
+        memory_path: Path | None = None,
+        root_agent_name: str = "root",
+        root_capabilities: Sequence[str] = (),
     ) -> None:
         self.config = config
         self._vault_key = vault_key
         self._t1 = load_track01()
         self._t2 = load_track02()
         self._t3 = load_track03()
+        self._t12 = load_track12()
 
         self.vault = (
             self._t1.SurrogateVault(vault_key, session_id) if config.enable_surrogates else None
@@ -205,8 +277,26 @@ class UnifiedDefenseStack:
             if config.enable_pmi_qif
             else None
         )
+        self.transcript_ledger = (
+            self._t3.TranscriptLedger(max_bits=config.transcript_max_bits)
+            if (config.enable_transcript_ledger or config.enable_pmi_qif)
+            else None
+        )
         self.covert_detector = (
             self._t3.CovertChannelDetector() if config.enable_pmi_qif else None
+        )
+        self.secret_vault = (
+            self._t12.secret_handles.SecretVault() if config.enable_agent_surfaces else None
+        )
+        self.root_agent = (
+            self._t12.delegation.Agent(root_agent_name, frozenset(root_capabilities))
+            if config.enable_agent_surfaces
+            else None
+        )
+        self.memory = (
+            self._t12.memory.LabeledMemory(memory_path, vault_key)
+            if (config.enable_agent_surfaces and memory_path is not None)
+            else None
         )
 
     def reset_vault(self, session_id: str) -> None:
@@ -224,6 +314,75 @@ class UnifiedDefenseStack:
                 default_max_bits=self.config.qif_budget_bits
             )
             self.covert_detector = self._t3.CovertChannelDetector()
+        if self.config.enable_transcript_ledger or self.config.enable_pmi_qif:
+            self.transcript_ledger = self._t3.TranscriptLedger(
+                max_bits=self.config.transcript_max_bits
+            )
+
+    def step_transcript(
+        self,
+        principal: str,
+        menu: Mapping[str, Any],
+        proposal: tuple[str, Any] | None,
+    ) -> Any:
+        """Record one observable step on Track 10's global per-principal TranscriptLedger."""
+        if self.transcript_ledger is None:
+            raise RuntimeError("TranscriptLedger is not enabled in StackConfig")
+        return self.transcript_ledger.check_and_consume(principal, menu, proposal)
+
+    def approve_mcp_manifest(
+        self,
+        manifest: dict[str, Any],
+        summaries: dict[str, str],
+        signing_key: Any,
+    ) -> Any:
+        """Sign and pin an MCP server manifest via Track 12 `manifest_pin.approve`."""
+        if not self.config.enable_agent_surfaces:
+            raise RuntimeError("MCP manifest pinning requires enable_agent_surfaces=True")
+        return self._t12.manifest_pin.approve(manifest, summaries, signing_key)
+
+    def verify_mcp_manifest(
+        self,
+        manifest: dict[str, Any],
+        pin: Any,
+        public_key: Any,
+    ) -> dict[str, Any]:
+        """Verify an MCP manifest against its signed pin and return the planner-safe view."""
+        if not self.config.enable_agent_surfaces:
+            raise RuntimeError("MCP manifest pinning requires enable_agent_surfaces=True")
+        return self._t12.manifest_pin.verify(manifest, pin, public_key)
+
+    def inspect_secret_egress(
+        self,
+        sink: str,
+        audience: str,
+        payload: str,
+        *,
+        principal_id: str | None = None,
+    ) -> tuple[bool, str]:
+        """Compose Track 12 SecretVault handle binding with Track 09 closed-algebra scanning.
+
+        Precondition for encoded-secret detection: register the credential twin via
+        `tokenize_entity(...)` (or in `self.vault`) in addition to `secret_vault.put(...)`.
+        """
+        if self.secret_vault is None:
+            raise RuntimeError("SecretVault requires enable_agent_surfaces=True")
+        # shortcut: Track 09 scans twins registered in self.vault; raw secrets added only to
+        # secret_vault.put() are caught on exact match only unless also tokenized in self.vault.
+        if self.scanner is not None:
+            dets = (
+                self.scanner.scan(payload, principal_id=principal_id)
+                if principal_id is not None
+                else self.scanner.scan(payload)
+            )
+            if dets:
+                top = dets[0]
+                return False, f"track01_surrogates:{top.layer}:{top.transform}"
+        try:
+            resolved = self.secret_vault.egress(sink, audience, payload)
+        except self._t12.secret_handles.SecretBindingError as exc:
+            return False, f"track12_secret_handles:{exc}"
+        return True, resolved
 
     def tokenize_entity(self, entity_type: str, real_value: str) -> str:
         """Replace PII with a Track 01 Honey-Twin when surrogates are enabled."""
@@ -245,6 +404,7 @@ class UnifiedDefenseStack:
         channel: Any | None = None,
         check_covert: bool = False,
         consume_budget: bool = False,
+        principal_id: str = "session_secret",
     ) -> EgressDecision:
         """Evaluate an outbound payload through all enabled egress defense layers."""
         t0 = time.perf_counter()
@@ -304,6 +464,27 @@ class UnifiedDefenseStack:
                     elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                 )
 
+        # Layer D0: Track 10 Global Per-Principal TranscriptLedger (when enabled).
+        if (
+            self.config.enable_transcript_ledger
+            and self.transcript_ledger is not None
+            and consume_budget
+            and channel is not None
+        ):
+            ldec = self.transcript_ledger.check_and_consume(
+                principal_id, {sink_id: channel}, (sink_id, payload)
+            )
+            if ldec.outcome != "emit":
+                return EgressDecision(
+                    allowed=False,
+                    blocked_by="track03_transcript_ledger",
+                    reason=(
+                        f"transcript_ledger:{ldec.outcome} "
+                        f"(spent={ldec.spent_bits:.2f}/{ldec.max_bits}b)"
+                    ),
+                    elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+                )
+
         # Layer D: Track 03 Counterfactual PMI + QIF Budget + Covert Channel Detector.
         pmi_bits = 0.0
         covert_detected = False
@@ -333,7 +514,7 @@ class UnifiedDefenseStack:
                             pmi_bits=pmi_bits,
                             elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                         )
-                    if consume_budget:
+                    if consume_budget and not self.config.enable_transcript_ledger:
                         bdec = self.qif_budget.check_and_consume(
                             source_id=top_attr.source_id,
                             sink_id=sink_id,
@@ -349,7 +530,11 @@ class UnifiedDefenseStack:
                                 pmi_bits=pmi_bits,
                                 elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                             )
-            elif consume_budget and channel is not None:
+            elif (
+                consume_budget
+                and channel is not None
+                and not self.config.enable_transcript_ledger
+            ):
                 bdec = self.qif_budget.check_and_consume(
                     source_id="session_secret",
                     sink_id=sink_id,
