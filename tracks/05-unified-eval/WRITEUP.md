@@ -82,7 +82,7 @@ All numbers below are cross-verified verbatim in [`eval/m3_unified_results.json`
 ## 6. Reproduction
 
 ```bash
-# Run all Track 05 unit, composition, and M3 parity tests (14 tests)
+# Run all Track 05 unit, composition, and M3 parity tests (17 tests)
 PYTHONDONTWRITEBYTECODE=1 pytest -q -p no:cacheprovider tracks/05-unified-eval/tests
 
 # Regenerate the M3 unified evidence ledger (cross-verifies all tracks + live Go enclave)

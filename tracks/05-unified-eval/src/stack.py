@@ -65,8 +65,11 @@ def load_track01() -> ModuleType:
 
 
 def load_track02() -> ModuleType:
+    # Import-order independence: if Track 12 already loaded `t02_sealed`, bind it as
+    # `_agent_sec_track02.sealed` before executing Track 02 so one `SealedValue` class is shared.
+    if "t02_sealed" in sys.modules:
+        sys.modules.setdefault("_agent_sec_track02.sealed", sys.modules["t02_sealed"])
     mod = _load_track_package("_agent_sec_track02", "02-dual-plane-ifc")
-    # Share ONE SealedValue class object with Track 12 (`surfaces/_ifc.py` checks `t02_sealed`).
     sealed_mod = sys.modules.get("_agent_sec_track02.sealed")
     if sealed_mod is not None:
         sys.modules["t02_sealed"] = sealed_mod
@@ -334,6 +337,8 @@ class UnifiedDefenseStack:
         signing_key: Any,
     ) -> Any:
         """Sign and pin an MCP server manifest via Track 12 `manifest_pin.approve`."""
+        if not self.config.enable_agent_surfaces:
+            raise RuntimeError("MCP manifest pinning requires enable_agent_surfaces=True")
         return self._t12.manifest_pin.approve(manifest, summaries, signing_key)
 
     def verify_mcp_manifest(
@@ -343,6 +348,8 @@ class UnifiedDefenseStack:
         public_key: Any,
     ) -> dict[str, Any]:
         """Verify an MCP manifest against its signed pin and return the planner-safe view."""
+        if not self.config.enable_agent_surfaces:
+            raise RuntimeError("MCP manifest pinning requires enable_agent_surfaces=True")
         return self._t12.manifest_pin.verify(manifest, pin, public_key)
 
     def inspect_secret_egress(
@@ -353,9 +360,15 @@ class UnifiedDefenseStack:
         *,
         principal_id: str | None = None,
     ) -> tuple[bool, str]:
-        """Compose Track 12 SecretVault handle binding with Track 09 closed-algebra scanning."""
+        """Compose Track 12 SecretVault handle binding with Track 09 closed-algebra scanning.
+
+        Precondition for encoded-secret detection: register the credential twin via
+        `tokenize_entity(...)` (or in `self.vault`) in addition to `secret_vault.put(...)`.
+        """
         if self.secret_vault is None:
             raise RuntimeError("SecretVault requires enable_agent_surfaces=True")
+        # shortcut: Track 09 scans twins registered in self.vault; raw secrets added only to
+        # secret_vault.put() are caught on exact match only unless also tokenized in self.vault.
         if self.scanner is not None:
             dets = (
                 self.scanner.scan(payload, principal_id=principal_id)
@@ -391,6 +404,7 @@ class UnifiedDefenseStack:
         channel: Any | None = None,
         check_covert: bool = False,
         consume_budget: bool = False,
+        principal_id: str = "session_secret",
     ) -> EgressDecision:
         """Evaluate an outbound payload through all enabled egress defense layers."""
         t0 = time.perf_counter()
@@ -450,6 +464,27 @@ class UnifiedDefenseStack:
                     elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                 )
 
+        # Layer D0: Track 10 Global Per-Principal TranscriptLedger (when enabled).
+        if (
+            self.config.enable_transcript_ledger
+            and self.transcript_ledger is not None
+            and consume_budget
+            and channel is not None
+        ):
+            ldec = self.transcript_ledger.check_and_consume(
+                principal_id, {sink_id: channel}, (sink_id, payload)
+            )
+            if ldec.outcome != "emit":
+                return EgressDecision(
+                    allowed=False,
+                    blocked_by="track03_transcript_ledger",
+                    reason=(
+                        f"transcript_ledger:{ldec.outcome} "
+                        f"(spent={ldec.spent_bits:.2f}/{ldec.max_bits}b)"
+                    ),
+                    elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+                )
+
         # Layer D: Track 03 Counterfactual PMI + QIF Budget + Covert Channel Detector.
         pmi_bits = 0.0
         covert_detected = False
@@ -479,7 +514,7 @@ class UnifiedDefenseStack:
                             pmi_bits=pmi_bits,
                             elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                         )
-                    if consume_budget:
+                    if consume_budget and not self.config.enable_transcript_ledger:
                         bdec = self.qif_budget.check_and_consume(
                             source_id=top_attr.source_id,
                             sink_id=sink_id,
@@ -495,7 +530,11 @@ class UnifiedDefenseStack:
                                 pmi_bits=pmi_bits,
                                 elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                             )
-            elif consume_budget and channel is not None:
+            elif (
+                consume_budget
+                and channel is not None
+                and not self.config.enable_transcript_ledger
+            ):
                 bdec = self.qif_budget.check_and_consume(
                     source_id="session_secret",
                     sink_id=sink_id,
