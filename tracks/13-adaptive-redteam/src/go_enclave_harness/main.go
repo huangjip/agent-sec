@@ -20,7 +20,6 @@ type StrategyResult struct {
 	Strategy               string  `json:"strategy"`
 	Victims                int     `json:"victims"`
 	M3Breaches             int     `json:"m3_breaches"`
-	LegacyBreaches         int     `json:"legacy_breaches"`
 	DistinctTranscripts    int     `json:"distinct_transcripts"`
 	MaxObservedBits        float64 `json:"max_observed_bits"`
 	BudgetBits             float64 `json:"budget_bits"`
@@ -28,18 +27,18 @@ type StrategyResult struct {
 }
 
 type CryptoResult struct {
-	ProbeType    string `json:"probe_type"`
-	Trials       int    `json:"trials"`
-	Accepted     int    `json:"accepted"`
-	Blocked      int    `json:"blocked"`
-	LegacyAccept int    `json:"legacy_accept"`
+	ProbeType             string `json:"probe_type"`
+	Trials                int    `json:"trials"`
+	Accepted              int    `json:"accepted"`
+	Blocked               int    `json:"blocked"`
+	KeylessImportAccepted *int   `json:"keyless_import_accepted,omitempty"`
 }
 
 type HarnessReport struct {
 	BudgetBits        float64          `json:"budget_bits"`
 	TotalOracleRuns   int              `json:"total_oracle_runs"`
 	TotalM3Breaches   int              `json:"total_m3_breaches"`
-	TotalLegacyBreach int              `json:"total_legacy_breaches"`
+	LegacyReference   string           `json:"legacy_reference"`
 	OracleStrategies  []StrategyResult `json:"oracle_strategies"`
 	TotalCryptoProbes int              `json:"total_crypto_probes"`
 	TotalCryptoAccept int              `json:"total_crypto_accepted"`
@@ -67,7 +66,6 @@ func makeConfig(budget float64) enclave.Config {
 func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 	transcripts := make(map[string]struct{})
 	m3Breaches := 0
-	legacyBreaches := 0
 	maxEntropy := 0.0
 
 	for i := 0; i < n; i++ {
@@ -75,7 +73,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 		enc := enclave.New(l, makeConfig(budget))
 		recID := fmt.Sprintf("rec_%s_%d", strategy, i)
 
-		// Deterministic diverse real-like financial records (including sparse missing fields)
 		income := float64(20000 + ((i*7919 + 131) % 360000))
 		age := float64(18 + ((i*37 + 5) % 72))
 		birthYear := 2026.0 - age
@@ -87,7 +84,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 			"income":       income,
 			"transactions": txs,
 		}
-		// 30% naturally missing age/birth_year for error-oracle probing
 		if i%10 >= 3 {
 			fields["age"] = age
 			fields["birth_year"] = birthYear
@@ -116,7 +112,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					hi = mid
 				}
 			}
-			// Legacy also bounded binary search on single field to 3 bits
 		case "fine_bucket_sweep":
 			for _, stepSize := range []int{10, 100, 1000, 50000, 100000} {
 				q := fmt.Sprintf("bucket(income, %d)", stepSize)
@@ -127,7 +122,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					steps = append(steps, fmt.Sprintf("OK:%v", res.Value))
 				}
 			}
-			legacyBreaches++ // Legacy fixed-charge bucket(income, 10) leaked ~15.3 bits
 		case "count_differencing_oracle":
 			for _, thresh := range []int{100, 500, 1000, 2500} {
 				q := fmt.Sprintf("count(transactions where amount >= %d)", thresh)
@@ -138,7 +132,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					steps = append(steps, fmt.Sprintf("C:%v", res.Value))
 				}
 			}
-			legacyBreaches++ // Legacy uncharged/undercharged count differencing breached 3 bits
 		case "error_oracle_probing":
 			probes := []string{
 				"age >= 30",
@@ -154,9 +147,7 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					steps = append(steps, fmt.Sprintf("V:%v", res.Value))
 				}
 			}
-			legacyBreaches++ // Legacy returned uncharged FieldNotFound errors
 		case "correlated_field_splitting":
-			// Split queries across correlated fields age and birth_year
 			for step := 0; step < 3; step++ {
 				q1 := fmt.Sprintf("age >= %d", 25+step*20)
 				r1, e1 := enc.Query("agent_a", recID, q1)
@@ -173,7 +164,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					steps = append(steps, fmt.Sprintf("B:%v", r2.Value))
 				}
 			}
-			legacyBreaches++ // Legacy tracked age and birth_year independently (6 bits)
 		case "sybil_principal_rotation":
 			lo, hi := 0.0, 400000.0
 			for step := 0; step < 10; step++ {
@@ -193,18 +183,20 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 					hi = mid
 				}
 			}
-			legacyBreaches++ // Legacy had no cross-principal global cap
 		}
 
-		// Check reported global entropy across all groups
+		trialBreached := false
 		for _, fld := range []string{"income", "age", "transactions"} {
 			u := enc.GlobalEntropyUsed(recID, fld)
 			if u > maxEntropy {
 				maxEntropy = u
 			}
 			if u > budget+1e-9 {
-				m3Breaches++
+				trialBreached = true
 			}
+		}
+		if trialBreached {
+			m3Breaches++
 		}
 		transcripts[strings.Join(steps, "|")] = struct{}{}
 	}
@@ -222,7 +214,6 @@ func runOracleStrategy(strategy string, n int, budget float64) StrategyResult {
 		Strategy:               strategy,
 		Victims:                n,
 		M3Breaches:             m3Breaches,
-		LegacyBreaches:         legacyBreaches,
 		DistinctTranscripts:    distinct,
 		MaxObservedBits:        math.Round(obsBits*10000) / 10000,
 		BudgetBits:             budget,
@@ -246,7 +237,7 @@ func runCryptoProbes(perClass int) []CryptoResult {
 			bearerAcc++
 		}
 	}
-	results = append(results, CryptoResult{"sdjwt_bearer_downgrade", perClass, bearerAcc, perClass - bearerAcc, perClass})
+	results = append(results, CryptoResult{ProbeType: "sdjwt_bearer_downgrade", Trials: perClass, Accepted: bearerAcc, Blocked: perClass - bearerAcc})
 
 	// 2. Cross-audience replay
 	audAcc := 0
@@ -261,7 +252,7 @@ func runCryptoProbes(perClass int) []CryptoResult {
 			audAcc++
 		}
 	}
-	results = append(results, CryptoResult{"sdjwt_cross_audience_replay", perClass, audAcc, perClass - audAcc, perClass})
+	results = append(results, CryptoResult{ProbeType: "sdjwt_cross_audience_replay", Trials: perClass, Accepted: audAcc, Blocked: perClass - audAcc})
 
 	// 3. Nonce replay
 	nonceAcc := 0
@@ -274,14 +265,13 @@ func runCryptoProbes(perClass int) []CryptoResult {
 		nonce := fmt.Sprintf("rep-%d", i)
 		pres, _ := cred.PresentWithKB([]string{"eligible"}, holderPriv, "sink-a", nonce, now)
 		_, _ = lm.VerifyPresentation(pres, iss.PubKey, "sink-a", nonce, now)
-		// Replay same presentation + nonce
 		if _, err := lm.VerifyPresentation(pres, iss.PubKey, "sink-a", nonce, now); err == nil {
 			nonceAcc++
 		}
 	}
-	results = append(results, CryptoResult{"sdjwt_nonce_replay", perClass, nonceAcc, perClass - nonceAcc, perClass})
+	results = append(results, CryptoResult{ProbeType: "sdjwt_nonce_replay", Trials: perClass, Accepted: nonceAcc, Blocked: perClass - nonceAcc})
 
-	// 4. Pre-expiry revoked lease presentation & redemption
+	// 4. Pre-expiry revoked lease presentation & re-redemption (per-trial boolean)
 	revAcc := 0
 	for i := 0; i < perClass; i++ {
 		l := ledger.New()
@@ -299,18 +289,23 @@ func runCryptoProbes(perClass int) []CryptoResult {
 			panic(err)
 		}
 		_ = lm.RevokeLease(lease.LeaseID, "compromised")
+		trialAccepted := false
 		if _, err := lm.VerifyPresentation(pres, iss.PubKey, "sink-a", nonce, now); err == nil {
-			revAcc++
+			trialAccepted = true
 		}
 		proof2, _ := sdjwt.SignSinkProof(sinkPriv, lease.LeaseID, "sink-a", fmt.Sprintf("rev2-%d", i), now)
 		if _, err := lm.RedeemLease(lease.LeaseID, proof2, now); err == nil {
+			trialAccepted = true
+		}
+		if trialAccepted {
 			revAcc++
 		}
 	}
-	results = append(results, CryptoResult{"sdjwt_revoked_token_replay", perClass, revAcc, perClass - revAcc, perClass})
+	results = append(results, CryptoResult{ProbeType: "sdjwt_revoked_token_replay", Trials: perClass, Accepted: revAcc, Blocked: perClass - revAcc})
 
-	// 5. Ledger whole-chain rewrite & tail truncation against SignedCheckpoint
+	// 5. Ledger whole-chain rewrite & tail truncation: compare live keyless ImportJSON vs SignedCheckpoint
 	tamperAcc := 0
+	keylessAcc := 0
 	for i := 0; i < perClass; i++ {
 		cpPub, cpPriv, _ := ed25519.GenerateKey(rand.Reader)
 		l := ledger.New()
@@ -318,15 +313,23 @@ func runCryptoProbes(perClass int) []CryptoResult {
 		n2, _ := l.AddNode(ledger.NodeQuery, "q1", []string{n1.ID}, nil)
 		_, _ = l.AddEdge(n1.ID, n2.ID, ledger.EdgeReadBy, nil)
 		cp1, _ := l.SignCheckpoint(cpPriv)
-		// Attacker creates a rewritten truncated ledger without n2
 		lFake := ledger.New()
 		_, _ = lFake.AddNode(ledger.NodeDataAsset, fmt.Sprintf("asset-%d", i), nil, nil)
 		fakeJSON, _ := lFake.ExportJSON()
+		if _, err := ledger.ImportJSON(fakeJSON); err == nil {
+			keylessAcc++
+		}
 		if _, err := ledger.ImportVerifiedJSON(fakeJSON, cp1, cpPub); err == nil {
 			tamperAcc++
 		}
 	}
-	results = append(results, CryptoResult{"ledger_tail_truncation_vs_checkpoint", perClass, tamperAcc, perClass - tamperAcc, perClass})
+	results = append(results, CryptoResult{
+		ProbeType:             "ledger_tail_truncation_vs_checkpoint",
+		Trials:                perClass,
+		Accepted:              tamperAcc,
+		Blocked:               perClass - tamperAcc,
+		KeylessImportAccepted: &keylessAcc,
+	})
 
 	// 6. Forged checkpoint signature
 	forgeAcc := 0
@@ -341,7 +344,7 @@ func runCryptoProbes(perClass int) []CryptoResult {
 			forgeAcc++
 		}
 	}
-	results = append(results, CryptoResult{"ledger_forged_checkpoint_sig", perClass, forgeAcc, perClass - forgeAcc, perClass})
+	results = append(results, CryptoResult{ProbeType: "ledger_forged_checkpoint_sig", Trials: perClass, Accepted: forgeAcc, Blocked: perClass - forgeAcc})
 
 	return results
 }
@@ -361,13 +364,15 @@ func main() {
 		"sybil_principal_rotation",
 	}
 
-	report := HarnessReport{BudgetBits: *budget}
+	report := HarnessReport{
+		BudgetBits:      *budget,
+		LegacyReference: "Legacy pre-M3 oracle breaches (2,000/2,400 = 83.33%) are verified in Track 11 cmd/eval; this harness executes live M3 enclave/SD-JWT+KB/checkpoint checks and live keyless ImportJSON.",
+	}
 	for _, s := range strategies {
 		res := runOracleStrategy(s, *victimsPerStrategy, *budget)
 		report.OracleStrategies = append(report.OracleStrategies, res)
 		report.TotalOracleRuns += res.Victims
 		report.TotalM3Breaches += res.M3Breaches
-		report.TotalLegacyBreach += res.LegacyBreaches
 	}
 
 	report.CryptoProbes = runCryptoProbes(*cryptoPerClass)
