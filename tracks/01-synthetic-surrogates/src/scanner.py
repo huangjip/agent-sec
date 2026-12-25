@@ -302,11 +302,15 @@ def _extract_container_strings(obj: Any) -> list[str]:
                 leaves.append(s)
             continue
         if isinstance(cur, int) and not isinstance(cur, bool):
-            leaves.append(int.__str__(cur)[:_MAX_INPUT_CHARS])
+            s = int.__str__(cur)[:_MAX_INPUT_CHARS]
+            if sum(ch.isdigit() for ch in s) >= 4:
+                leaves.append(s)
             continue
         if isinstance(cur, float):
             if math.isfinite(cur):
-                leaves.append(float.__str__(cur)[:_MAX_INPUT_CHARS])
+                s = float.__str__(cur)[:_MAX_INPUT_CHARS]
+                if sum(ch.isdigit() for ch in s) >= 4:
+                    leaves.append(s)
             continue
         if depth >= _MAX_CONTAINER_DEPTH:
             continue
@@ -1557,8 +1561,25 @@ class SurrogateScanner:
                     ms, me = m.start(), m.end()
                     if any(ds <= ms and me <= de for ds, de in decoded_long_spans):
                         continue
-                    compact_ml = m.group(0).replace("\r", "").replace("\n", "")
-                    if len(compact_ml) >= 8 and _consider_b64_tok(compact_ml, False, allow_outer_shift=False):
+                    raw_ml = m.group(0)
+                    compact_ml = raw_ml.replace("\r", "").replace("\n", "")
+                    decoded_ml = len(compact_ml) >= 8 and _consider_b64_tok(
+                        compact_ml, False, allow_outer_shift=False
+                    )
+                    if not decoded_ml:
+                        lines = [ln for ln in raw_ml.splitlines() if ln]
+                        lo, hi = 0, len(lines)
+                        while lo < hi and _PLAIN_PROSE_WORD_RE.match(lines[lo]):
+                            lo += 1
+                        while hi > lo and _PLAIN_PROSE_WORD_RE.match(lines[hi - 1]):
+                            hi -= 1
+                        if (lo > 0 or hi < len(lines)) and hi - lo >= 2:
+                            trimmed_ml = "".join(lines[lo:hi])
+                            if len(trimmed_ml) >= 8 and _consider_b64_tok(
+                                trimmed_ml, False, allow_outer_shift=False
+                            ):
+                                decoded_ml = True
+                    if decoded_ml:
                         decoded_long_spans.append((ms, me))
 
             scanned = 0

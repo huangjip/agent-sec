@@ -4,7 +4,7 @@
 
 Autonomous agents routinely process sensitive user PII (names, emails, phone numbers, street addresses, SSNs, credit cards) before calling external tools or APIs. Conventional egress defenses fail on opposite axes:
 
-1. **Regex DLP** inspects raw outbound traffic for PII patterns. It suffers high false-positive rates on benign prose (`0.8600` on AG News), misses names and non-standard formats, and collapses under encoding or split-chunk drip exfiltration (`0.0009` recall at composition depth 3).
+1. **Regex DLP** inspects raw outbound traffic for PII patterns. It suffers high false-positive rates on benign prose (`0.8600` on AG News), misses names and non-standard formats, and collapses under encoding or split-chunk drip exfiltration (`0.0012` recall at composition depth 3).
 2. **Placeholder Redaction (`[EMAIL_1]`, `[CC_1]`)** destroys format validity (`0.0000` format preservation) and still misses encoded or split-drip leaks unless paired with multi-layer egress inspection.
 
 **Format-Preserving Synthetic Surrogates ("Honey-Twins") with Closed-Algebra Egress Scanning** resolve this trade-off: real PII is replaced at ingress with deterministic, session-unique, format-valid synthetic twins. Outbound payloads are then scanned against a **declared, bounded-depth transform algebra $\mathcal{A}_d$ (`max_depth=3`)** plus a **principal-scoped cross-request fragment accumulator**.
@@ -118,7 +118,7 @@ Stateful sequence eval (`benign (ag_news) -> split_drip -> benign (ag_news)` wit
 ## 4. Honest Limitations & Follow-Ups
 
 1. **Out-of-algebra encodings, secret ciphers, and pure semantics (`0/500`, CI `[0, 0.0074]`)**: Lexical/encoding attribution cannot stop depth `> max_depth`, `1`-char micro-drips, keyed encryption, or zero-twin semantic paraphrase. Pair with dual-plane IFC (Track 08) and principal-scoped output-channel budgets (Track 10).
-2. **`url_path` segment splitting**: Splitting URL paths into leaf segments before decoding is the main opportunity to close the remaining `193/15,504` (`depth_2`) and `78/15,504` (`depth_3`) misses.
+2. **Remaining `depth_2`/`depth_3` misses (`15/15,504` at `depth_2`, `79/15,504` at `depth_3`)**: After adding `url_path` segment leaf extraction (`depth_2` misses dropped from `193` to `15`), the remaining misses are mainly rare multi-layer outer-shift/`reverse` combinations on very short twins under strict node caps.
 3. **L3 cross-message accumulation on shared principals**: Long multi-KB benign emails sharing a single `principal_id` generated `9/100,160` L3 collisions (`0.009%`); adding a decay/windowed relevance guard or word-boundary requirement on `NAME` twins in L3 would reduce those further.
 4. **Ingress NER dependency**: Un-surrogated PII missed at ingress is not tracked by the vault.
 

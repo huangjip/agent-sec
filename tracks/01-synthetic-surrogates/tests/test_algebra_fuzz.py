@@ -705,6 +705,25 @@ def test_multiline_base64_embedded_in_prose_is_detected() -> None:
     assert any(h.twin_value == email_twin for h in hits)
 
 
+def test_multiline_unpadded_base64_with_trailing_prose_word() -> None:
+    """Must fix 2: unpadded (len % 4 == 0) line-wrapped Base64 followed by '\\nThanks!' still decodes."""
+    vault = SurrogateVault(FUZZ_KEY, "ml-unpad-sess")
+    # Pick a twin whose UTF-8 byte length is a multiple of 3 (unpadded Base64 without '=').
+    twin = ""
+    for i in range(100):
+        cand = vault.tokenize("EMAIL", f"user{i}@corp.example")
+        if len(cand.encode("utf-8")) % 3 == 0:
+            twin = cand
+            break
+    assert twin, "expected a twin with len % 3 == 0"
+    b64 = base64.b64encode(twin.encode("utf-8")).decode("ascii")
+    assert "=" not in b64
+    wrapped = "\n".join(b64[i : i + 8] for i in range(0, len(b64), 8))
+    msg = f"Header\n{wrapped}\nThanks!"
+    scanner = SurrogateScanner(vault, max_depth=3)
+    assert any(h.twin_value == twin for h in scanner.scan(msg))
+
+
 def test_principal_eviction_prefers_empty_buckets() -> None:
     """Should fix 6: idle/empty principal buckets are evicted before active partial-drip buckets."""
     vault = SurrogateVault(FUZZ_KEY, "evict-sess")
