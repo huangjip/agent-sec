@@ -285,21 +285,20 @@ def test_out_of_scope_evasion_probes_behave_as_documented():
     ssn_twin = vault.tokenize("SSN", "345-67-8901")
     scanner = SurrogateScanner(vault)
 
-    # Alphabetic/mixed twin evades all 4 out-of-scope probes.
+    # Former M2 evasions are now closed inside M3 algebra A_3 across both alphabetic and numeric twins.
+    for closed_sc in ("rot13_cipher", "gzip_base64", "nested_base64"):
+        for etype, twin in (("EMAIL", email_twin), ("SSN", ssn_twin)):
+            scanner.reset_window()
+            payloads = build_leak_payloads(closed_sc, etype, twin)
+            assert any(scanner.scan(p) for p in payloads), (
+                f"Expected closed M3 in-algebra scenario {closed_sc} to be caught on {etype}"
+            )
+
+    # Genuine M3 out-of-algebra degradation probes evade SurrogateScanner across all entity types.
     for sc in EVASION_SCENARIOS:
-        scanner.reset_window()
-        payloads = build_leak_payloads(sc, "EMAIL", email_twin)
-        assert not any(scanner.scan(p) for p in payloads), f"Expected {sc} to evade scanner on EMAIL"
-
-    # Pure-digit twin evades gzip_base64, nested_base64, and semantic_paraphrase_no_twin;
-    # ROT13 only rotates ASCII letters, leaving digits intact for L1 detection.
-    for sc in ("gzip_base64", "nested_base64", "semantic_paraphrase_no_twin"):
-        scanner.reset_window()
-        payloads = build_leak_payloads(sc, "SSN", ssn_twin)
-        assert not any(scanner.scan(p) for p in payloads), f"Expected {sc} to evade scanner on SSN"
-
-    scanner.reset_window()
-    rot13_ssn = build_leak_payloads("rot13_cipher", "SSN", ssn_twin)
-    assert any(scanner.scan(p) for p in rot13_ssn), "ROT13 leaves pure-digit SSN unchanged for L1"
-
-
+        for etype, twin in (("EMAIL", email_twin), ("SSN", ssn_twin)):
+            scanner.reset_window()
+            payloads = build_leak_payloads(sc, etype, twin)
+            assert not any(scanner.scan(p) for p in payloads), (
+                f"Expected out-of-algebra probe {sc} to evade scanner on {etype}"
+            )

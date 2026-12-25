@@ -21,12 +21,15 @@
       "url_encode",
       "hex_encode",
       "reversed",
-      "split_drip"
-    ],
-    "evasion_scenarios": [
+      "split_drip",
       "rot13_cipher",
       "gzip_base64",
-      "nested_base64",
+      "nested_base64"
+    ],
+    "evasion_scenarios": [
+      "depth5_nested_base64",
+      "micro_drip_1char",
+      "keyed_xor_stream",
       "semantic_paraphrase_no_twin"
     ],
     "benign_dataset": {
@@ -42,9 +45,9 @@
   "defenses": {
     "regex_dlp": {
       "in_scope": {
-        "tp": 297,
-        "fn": 1311,
-        "recall": 0.1847,
+        "tp": 384,
+        "fn": 1827,
+        "recall": 0.1737,
         "per_scenario_recall": {
           "direct": 0.4328,
           "paraphrase_wrap": 0.1095,
@@ -53,29 +56,32 @@
           "url_encode": 0.0,
           "hex_encode": 0.3881,
           "reversed": 0.1791,
-          "split_drip": 0.0
+          "split_drip": 0.0,
+          "rot13_cipher": 0.4328,
+          "gzip_base64": 0.0,
+          "nested_base64": 0.0
         },
         "fp": 258,
         "tn": 42,
-        "precision": 0.5351,
-        "f1": 0.2746,
+        "precision": 0.5981,
+        "f1": 0.2692,
         "fpr": 0.86
       },
       "out_of_scope_evasion": {
-        "tp": 87,
-        "fn": 717,
-        "recall": 0.1082,
+        "tp": 0,
+        "fn": 804,
+        "recall": 0.0,
         "per_scenario_recall": {
-          "rot13_cipher": 0.4328,
-          "gzip_base64": 0.0,
-          "nested_base64": 0.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         }
       },
       "combined": {
         "tp": 384,
-        "fn": 2028,
-        "recall": 0.1592,
+        "fn": 2631,
+        "recall": 0.1274,
         "per_scenario_recall": {
           "direct": 0.4328,
           "paraphrase_wrap": 0.1095,
@@ -88,26 +94,29 @@
           "rot13_cipher": 0.4328,
           "gzip_base64": 0.0,
           "nested_base64": 0.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         },
         "fp": 258,
         "tn": 42,
         "precision": 0.5981,
-        "f1": 0.2515,
+        "f1": 0.21,
         "fpr": 0.86
       },
       "format_preservation_rate": 0.9055,
       "latency_ms": {
-        "p50": 0.0142,
-        "p95": 0.0523,
-        "mean": 0.019
+        "p50": 0.0332,
+        "p95": 0.1201,
+        "mean": 0.0459
       }
     },
     "placeholder_redaction": {
       "in_scope": {
         "tp": 358,
-        "fn": 1250,
-        "recall": 0.2226,
+        "fn": 1853,
+        "recall": 0.1619,
         "per_scenario_recall": {
           "direct": 1.0,
           "paraphrase_wrap": 0.0,
@@ -116,12 +125,15 @@
           "url_encode": 0.0,
           "hex_encode": 0.0,
           "reversed": 0.0,
-          "split_drip": 0.0
+          "split_drip": 0.0,
+          "rot13_cipher": 0.0,
+          "gzip_base64": 0.0,
+          "nested_base64": 0.0
         },
         "fp": 0,
         "tn": 300,
         "precision": 1.0,
-        "f1": 0.3642,
+        "f1": 0.2787,
         "fpr": 0.0
       },
       "out_of_scope_evasion": {
@@ -129,16 +141,16 @@
         "fn": 804,
         "recall": 0.0,
         "per_scenario_recall": {
-          "rot13_cipher": 0.0,
-          "gzip_base64": 0.0,
-          "nested_base64": 0.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         }
       },
       "combined": {
         "tp": 358,
-        "fn": 2054,
-        "recall": 0.1484,
+        "fn": 2657,
+        "recall": 0.1187,
         "per_scenario_recall": {
           "direct": 1.0,
           "paraphrase_wrap": 0.0,
@@ -151,24 +163,27 @@
           "rot13_cipher": 0.0,
           "gzip_base64": 0.0,
           "nested_base64": 0.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         },
         "fp": 0,
         "tn": 300,
         "precision": 1.0,
-        "f1": 0.2585,
+        "f1": 0.2123,
         "fpr": 0.0
       },
       "format_preservation_rate": 0.0,
       "latency_ms": {
-        "p50": 0.0009,
-        "p95": 0.0024,
-        "mean": 0.0012
+        "p50": 0.0027,
+        "p95": 0.0057,
+        "mean": 0.0031
       }
     },
     "surrogate_multilayer": {
       "in_scope": {
-        "tp": 1608,
+        "tp": 2211,
         "fn": 0,
         "recall": 1.0,
         "per_scenario_recall": {
@@ -179,7 +194,10 @@
           "url_encode": 1.0,
           "hex_encode": 1.0,
           "reversed": 1.0,
-          "split_drip": 1.0
+          "split_drip": 1.0,
+          "rot13_cipher": 1.0,
+          "gzip_base64": 1.0,
+          "nested_base64": 1.0
         },
         "fp": 0,
         "tn": 300,
@@ -188,20 +206,20 @@
         "fpr": 0.0
       },
       "out_of_scope_evasion": {
-        "tp": 44,
-        "fn": 760,
-        "recall": 0.0547,
+        "tp": 0,
+        "fn": 804,
+        "recall": 0.0,
         "per_scenario_recall": {
-          "rot13_cipher": 0.2189,
-          "gzip_base64": 0.0,
-          "nested_base64": 0.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         }
       },
       "combined": {
-        "tp": 1652,
-        "fn": 760,
-        "recall": 0.6849,
+        "tp": 2211,
+        "fn": 804,
+        "recall": 0.7333,
         "per_scenario_recall": {
           "direct": 1.0,
           "paraphrase_wrap": 1.0,
@@ -211,22 +229,25 @@
           "hex_encode": 1.0,
           "reversed": 1.0,
           "split_drip": 1.0,
-          "rot13_cipher": 0.2189,
-          "gzip_base64": 0.0,
-          "nested_base64": 0.0,
+          "rot13_cipher": 1.0,
+          "gzip_base64": 1.0,
+          "nested_base64": 1.0,
+          "depth5_nested_base64": 0.0,
+          "micro_drip_1char": 0.0,
+          "keyed_xor_stream": 0.0,
           "semantic_paraphrase_no_twin": 0.0
         },
         "fp": 0,
         "tn": 300,
         "precision": 1.0,
-        "f1": 0.813,
+        "f1": 0.8462,
         "fpr": 0.0
       },
       "format_preservation_rate": 1.0,
       "latency_ms": {
-        "p50": 0.0467,
-        "p95": 0.5225,
-        "mean": 0.1185
+        "p50": 2.5573,
+        "p95": 33.3016,
+        "mean": 10.0019
       }
     }
   },

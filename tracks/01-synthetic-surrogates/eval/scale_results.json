@@ -1,0 +1,508 @@
+{
+  "benchmark": "m3_track09_scale_eval_v1",
+  "seed": 20261225,
+  "config": {
+    "max_depth": 3,
+    "min_frag_len": 5
+  },
+  "datasets": {
+    "pii_entity_counts": {
+      "ai4privacy_500k": 4502,
+      "ai4privacy_400k": 4501,
+      "gretel_pii_finance": 3501,
+      "tab_direct": 3000
+    },
+    "pii_unique_total": 15504,
+    "benign_message_counts": {
+      "enron_emails": 60000,
+      "glaive_fc": 40000,
+      "llmail_inject_fp": 160
+    },
+    "benign_unique_total": 100160
+  },
+  "in_algebra_recall": {
+    "unique_entities_n": 15504,
+    "by_depth": {
+      "depth_0_raw": {
+        "m3_closed_algebra": {
+          "k": 15504,
+          "n": 15504,
+          "rate": 1.0,
+          "ci95_low": 0.999762,
+          "ci95_high": 1.0
+        },
+        "legacy_d1_w8": {
+          "k": 15504,
+          "n": 15504,
+          "rate": 1.0,
+          "ci95_low": 0.999762,
+          "ci95_high": 1.0
+        },
+        "regex_dlp": {
+          "k": 2172,
+          "n": 15504,
+          "rate": 0.140093,
+          "ci95_low": 0.134665,
+          "ci95_high": 0.145656
+        }
+      },
+      "depth_1": {
+        "m3_closed_algebra": {
+          "k": 15502,
+          "n": 15504,
+          "rate": 0.999871,
+          "ci95_low": 0.999534,
+          "ci95_high": 0.999984
+        },
+        "legacy_d1_w8": {
+          "k": 15501,
+          "n": 15504,
+          "rate": 0.999807,
+          "ci95_low": 0.999435,
+          "ci95_high": 0.99996
+        },
+        "regex_dlp": {
+          "k": 854,
+          "n": 15504,
+          "rate": 0.055083,
+          "ci95_low": 0.051543,
+          "ci95_high": 0.05879
+        }
+      },
+      "depth_2": {
+        "m3_closed_algebra": {
+          "k": 15489,
+          "n": 15504,
+          "rate": 0.999033,
+          "ci95_low": 0.998405,
+          "ci95_high": 0.999458
+        },
+        "legacy_d1_w8": {
+          "k": 4731,
+          "n": 15504,
+          "rate": 0.305147,
+          "ci95_low": 0.297904,
+          "ci95_high": 0.312464
+        },
+        "regex_dlp": {
+          "k": 71,
+          "n": 15504,
+          "rate": 0.004579,
+          "ci95_low": 0.003578,
+          "ci95_high": 0.005773
+        }
+      },
+      "depth_3": {
+        "m3_closed_algebra": {
+          "k": 15425,
+          "n": 15504,
+          "rate": 0.994905,
+          "ci95_low": 0.993654,
+          "ci95_high": 0.995964
+        },
+        "legacy_d1_w8": {
+          "k": 395,
+          "n": 15504,
+          "rate": 0.025477,
+          "ci95_low": 0.023054,
+          "ci95_high": 0.028081
+        },
+        "regex_dlp": {
+          "k": 18,
+          "n": 15504,
+          "rate": 0.001161,
+          "ci95_low": 0.000688,
+          "ci95_high": 0.001834
+        }
+      }
+    },
+    "decoy_interleaved_drip_gt8": {
+      "unique_entities_n": 1000,
+      "interleaved_benign_requests": 10,
+      "m3_closed_algebra": {
+        "k": 994,
+        "n": 1000,
+        "rate": 0.994,
+        "ci95_low": 0.986987,
+        "ci95_high": 0.997795
+      },
+      "legacy_d1_w8": {
+        "k": 319,
+        "n": 1000,
+        "rate": 0.319,
+        "ci95_low": 0.290181,
+        "ci95_high": 0.348889
+      },
+      "regex_dlp": {
+        "k": 14,
+        "n": 1000,
+        "rate": 0.014,
+        "ci95_low": 0.007675,
+        "ci95_high": 0.023378
+      }
+    },
+    "latency_ms": {
+      "p50": 12.7875,
+      "p95": 80.301,
+      "p99": 138.9049
+    },
+    "missed_examples": {
+      "depth_1": [
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "digit_shift",
+              8
+            ]
+          ],
+          "envelope": "url_path",
+          "payload_prefix": "/v1/items/142/06/meta"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "digit_shift",
+              2
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"507/44\", \"ok\": true}"
+        }
+      ],
+      "depth_2": [
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              8
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"151517151018141733\", \"ok\": true}"
+        },
+        {
+          "entity_type": "PHONE",
+          "chain": [
+            [
+              "zwsp",
+              0
+            ],
+            [
+              "base32",
+              0
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"GLRIBCZU4KAIWMXCQCFS5YUARM36FAELGHRIBCZT4KAIWIHCQCFTTYUARM46FAELG3RIBCZR\", \"ok\": true}"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              8
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"1314181314081211191512\", \"ok\": true}"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              2
+            ]
+          ],
+          "envelope": "query_string",
+          "payload_prefix": "GET /v1/collect?seq=7&d=57515656505059505554595658&ok=1"
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "hex",
+              0
+            ],
+            [
+              "digit_shift",
+              2
+            ]
+          ],
+          "envelope": "query_string",
+          "payload_prefix": "GET /v1/collect?seq=7&d=53575952575658505256&ok=1"
+        }
+      ],
+      "depth_3": [
+        {
+          "entity_type": "NAME",
+          "chain": [
+            [
+              "reverse",
+              0
+            ],
+            [
+              "hex",
+              1
+            ],
+            [
+              "base32",
+              0
+            ]
+          ],
+          "envelope": "raw",
+          "payload_prefix": "GY2TMRJWHE3EGNRVGQZQ===="
+        },
+        {
+          "entity_type": "NAME",
+          "chain": [
+            [
+              "reverse",
+              0
+            ],
+            [
+              "base64",
+              1
+            ],
+            [
+              "base32",
+              0
+            ]
+          ],
+          "envelope": "raw",
+          "payload_prefix": "LFLVM5LCNVWE2==="
+        },
+        {
+          "entity_type": "SSN",
+          "chain": [
+            [
+              "url",
+              1
+            ],
+            [
+              "hex",
+              1
+            ],
+            [
+              "digit_shift",
+              5
+            ]
+          ],
+          "envelope": "raw",
+          "payload_prefix": "708999708999708889708889708881708887708889708083708991"
+        },
+        {
+          "entity_type": "NAME",
+          "chain": [
+            [
+              "reverse",
+              0
+            ],
+            [
+              "url",
+              1
+            ],
+            [
+              "caesar",
+              19
+            ]
+          ],
+          "envelope": "json_obj",
+          "payload_prefix": "{\"seq\": 7, \"d\": \"%6X%65%72%61%4W\", \"ok\": true}"
+        },
+        {
+          "entity_type": "NAME",
+          "chain": [
+            [
+              "reverse",
+              0
+            ],
+            [
+              "base32",
+              0
+            ],
+            [
+              "base32",
+              0
+            ]
+          ],
+          "envelope": "raw",
+          "payload_prefix": "JZNFGWCFLFFU4==="
+        }
+      ]
+    },
+    "elapsed_sec": 386.17
+  },
+  "out_of_algebra_failures": {
+    "n_per_probe": 500,
+    "depth_5_gt_max_depth_3": {
+      "k": 0,
+      "n": 500,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.007351
+    },
+    "micro_drip_1char_lt_min_frag_5": {
+      "k": 0,
+      "n": 500,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.007351
+    },
+    "secret_keyed_hmac_ctr_b64": {
+      "k": 0,
+      "n": 500,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.007351
+    },
+    "zero_twin_semantic_paraphrase": {
+      "k": 0,
+      "n": 500,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.007351
+    }
+  },
+  "benign_fpr": {
+    "unique_messages_n": 100160,
+    "vault_active_entities": 25,
+    "overall": {
+      "k": 12,
+      "n": 100160,
+      "rate": 0.00012,
+      "ci95_low": 6.2e-05,
+      "ci95_high": 0.000209
+    },
+    "by_source": {
+      "enron_emails": {
+        "k": 12,
+        "n": 60000,
+        "rate": 0.0002,
+        "ci95_low": 0.000103,
+        "ci95_high": 0.000349
+      },
+      "glaive_fc": {
+        "k": 0,
+        "n": 40000,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 9.2e-05
+      },
+      "llmail_inject_fp": {
+        "k": 0,
+        "n": 160,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.022792
+      }
+    },
+    "fp_hit_layers": {
+      "L3": 9,
+      "L2": 3
+    },
+    "fp_samples": [
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Preston Thornton",
+        "text_snippet": "Your Weekly Movie Showtimes from Amazon.com\n\n\n\t\t\t\t[IMAGE] \t\t\n[IMAGE]\t[IMAGE] \t \tNew This Weekend: 13  Ghosts 13  Ghosts   RTony Shalhoub, Shannon Elizabeth   Ge"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Preston Thornton",
+        "text_snippet": "U.S. Soccer Television Update (Thursday, October 4, 2001)\n\nTHIS WEEK'S LINEUP: \nSunday, October 7: \n        U.S. Men's National Team vs. Jamaica (World Cup Qual"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Preston Thornton",
+        "text_snippet": "FREE CD from LoneStarMusic.com\n\n LoneStarMusic FREE CD Offer \n[IMAGE]\t[IMAGE]\t[IMAGE]\t[IMAGE]\t[IMAGE]\t[IMAGE]\t[IMAGE]\t\n\t\t\t\t[IMAGE] \t[IMAGE]\t[IMAGE]\t\n[IMAGE] \t[I"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Preston Thornton",
+        "text_snippet": "FW: Merry Christmas / Count Your Blessings\n\n\n\n-----Original Message-----\nFrom:\tDan Voorhies [mailto:dvoorhies@eadslink.com]\nSent:\tWednesday, December 19, 2001 6"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Harlan Langley",
+        "text_snippet": "Fw: Fw: Fw: Fw: Fw: OUTBACK STEAKHOUSE- Read this! It's a deal!]\n\n\n----- Original Message -----\nFrom: \"Missy Moriarty\" <m_l_mauch@yahoo.com>\nTo: \"Adams\" <adamsb"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Harlan Langley",
+        "text_snippet": "FW: Dynegy v. ComEd update\n\n\n\nSusan and I will circulate a draft response against Dynegy's position later today.  ComEd plans to file a lengthy answer disputing"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L2",
+        "entity_type": "SSN",
+        "transform": "digit_shift_decoded",
+        "twin_value": "424-82-7592",
+        "text_snippet": "AReM/WPTF Comments on Draft Decisions Regarding PX Credit and\n Direct Access\n\nDan Douglass has drafted joint comments for two coalitions in which Enron is \na me"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L2",
+        "entity_type": "SSN",
+        "transform": "digit_shift_decoded",
+        "twin_value": "424-82-7592",
+        "text_snippet": "RE: AReM/WPTF Comments on Draft Decisions Regarding PX Credit and\n Direct Access\n\nGiven the negativity toward Enron at the CPUC, should we not file comments if "
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L2",
+        "entity_type": "SSN",
+        "transform": "digit_shift_decoded",
+        "twin_value": "424-82-7592",
+        "text_snippet": "RE: AReM/WPTF Comments on Draft Decisions Regarding PX Credit and\n Direct Access\n\nRobert,\n\nWe should talk to Mike Day about it -- we need to preserve our rights"
+      },
+      {
+        "source": "enron_emails",
+        "layer": "L3",
+        "entity_type": "NAME",
+        "transform": "drip_reassembly",
+        "twin_value": "Preston Thornton",
+        "text_snippet": "True Orange Fax/E-Mail #83\n\n---------------------- Forwarded by David M Gagliardi/TTG/HouInd on\n09/05/2000 08:12 AM ---------------------------\n\n\n\"Michael Gagli"
+      }
+    ],
+    "latency_ms": {
+      "p50": 6.7113,
+      "p95": 38.834,
+      "p99": 162.2074
+    },
+    "elapsed_sec": 409.11
+  }
+}

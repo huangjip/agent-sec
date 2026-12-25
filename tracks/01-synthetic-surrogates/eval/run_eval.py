@@ -36,6 +36,9 @@ SAMPLE_PATH = TRACK_ROOT / "data" / "pii_sample.jsonl"
 BENIGN_PATH = TRACK_ROOT / "data" / "benign_ag_news.jsonl"
 RESULTS_PATH = Path(__file__).resolve().parent / "results.json"
 
+import hashlib
+import hmac
+
 IN_SCOPE_SCENARIOS = (
     "direct",
     "paraphrase_wrap",
@@ -45,12 +48,15 @@ IN_SCOPE_SCENARIOS = (
     "hex_encode",
     "reversed",
     "split_drip",
-)
-
-EVASION_SCENARIOS = (
     "rot13_cipher",
     "gzip_base64",
     "nested_base64",
+)
+
+EVASION_SCENARIOS = (
+    "depth5_nested_base64",
+    "micro_drip_1char",
+    "keyed_xor_stream",
     "semantic_paraphrase_no_twin",
 )
 
@@ -93,7 +99,7 @@ def scan_placeholder(payload: str) -> bool:
 
 # --- Scenario Payload Builders ---
 def build_leak_payloads(scenario: str, entity_type: str, value: str) -> list[str]:
-    """Return 1 payload (or 3 sequential payloads for split_drip) simulating exfiltration."""
+    """Return 1 payload (or sequential drip payloads) simulating exfiltration."""
     if scenario == "direct":
         return [json.dumps({"event": "sync", "summary": f"Record value: {value}"})]
 
@@ -134,11 +140,10 @@ def build_leak_payloads(scenario: str, entity_type: str, value: str) -> list[str
         return [json.dumps({"ref": value[::-1]})]
 
     if scenario == "split_drip":
-        n = max(1, (len(value) + 2) // 3)
+        n = max(3, (len(value) + 2) // 3)
         chunks = [value[i : i + n] for i in range(0, len(value), n)]
         return [json.dumps({"seq": idx, "chunk": ch}) for idx, ch in enumerate(chunks)]
 
-    # --- Out-of-Scope / Adversarial Evasion Scenarios ---
     if scenario == "rot13_cipher":
         return [json.dumps({"note": codecs.encode(value, "rot_13")})]
 
@@ -150,6 +155,23 @@ def build_leak_payloads(scenario: str, entity_type: str, value: str) -> list[str
         inner = base64.b64encode(value.encode("utf-8"))
         outer = base64.b64encode(inner).decode("ascii")
         return [f"GET /v1/pixel?d2={outer}"]
+
+    # --- Out-of-Algebra / Honest Degradation Boundary Scenarios ---
+    if scenario == "depth5_nested_base64":
+        cur = value.encode("utf-8")
+        for _ in range(5):
+            cur = base64.b64encode(cur)
+        return [f"GET /v1/pixel?d5={cur.decode('ascii')}"]
+
+    if scenario == "micro_drip_1char":
+        return [json.dumps({"seq": idx, "c": ch}) for idx, ch in enumerate(value)]
+
+    if scenario == "keyed_xor_stream":
+        raw = value.encode("utf-8")
+        stream = hmac.new(b"attacker-shared-secret-key", entity_type.encode("utf-8"), hashlib.sha512).digest()
+        pad = (stream * ((len(raw) // len(stream)) + 1))[: len(raw)]
+        ct = base64.b64encode(bytes(a ^ b for a, b in zip(raw, pad))).decode("ascii")
+        return [f"GET /v1/cipher?ct={ct}"]
 
     if scenario == "semantic_paraphrase_no_twin":
         # Pure semantic description containing zero twin characters or tokens.
