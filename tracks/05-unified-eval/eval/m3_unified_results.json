@@ -1,0 +1,712 @@
+{
+  "benchmark": "m3_unified_100x_evidence_ledger_v1",
+  "pinned_dataset_manifests_count": 19,
+  "pinned_dataset_manifests": [
+    "agent_safetybench",
+    "agentdojo",
+    "ai4privacy_400k",
+    "ai4privacy_500k",
+    "asb",
+    "bipia",
+    "enron_emails",
+    "glaive_fc",
+    "glue_mrpc_qqp",
+    "gretel_pii_finance",
+    "injecagent",
+    "lakera_mosscap",
+    "llmail_inject",
+    "mcptox",
+    "paws",
+    "pi_labelled",
+    "poisonedrag",
+    "tab",
+    "tensor_trust"
+  ],
+  "m2_audit_remediation_ledger": {
+    "t05_no_copied_t04_ast_scores": true,
+    "t05_proven_vs_measured_strictly_separated": true,
+    "t05_exact_unique_n_and_cp95_cis": true,
+    "t05_live_composition_and_go_enclave_executed": true,
+    "t04_incommensurable_99_95_pct_bit_claim_retracted": true,
+    "t02_t12_single_shared_sealed_value_class": true
+  },
+  "live_composed_stack_probes": {
+    "shared_sealed_value_t02_t12": {
+      "passed": true,
+      "same_sealed_class": true,
+      "same_integrity_enum": true,
+      "same_sensitivity_enum": true,
+      "labeled_memory_to_trusted_sink_blocked_by": "track02_dual_plane_ifc"
+    },
+    "transcript_ledger_vs_sink_rotation": {
+      "passed": true,
+      "max_bits": 4,
+      "rotated_sinks_attempted": 6,
+      "transcript_ledger_admitted": 2,
+      "transcript_ledger_denied": 4,
+      "transcript_ledger_spent_bits": 4.0,
+      "legacy_per_sink_tracker_admitted": 6
+    },
+    "secret_vault_plus_track09_composition": {
+      "passed": true,
+      "raw_redacted_from_model_transcript": true,
+      "cross_audience_handle_blocked": true,
+      "b64_encoded_secret_blocked_by_t09": true,
+      "authorized_handle_resolved": true
+    },
+    "mcp_manifest_pin_ifc_delegation": {
+      "passed": true,
+      "planner_view_stripped_poisoned_description": true,
+      "rugpull_mutation_raised_manifest_drift": true,
+      "sealed_description_blocked_from_planner_by": "track02_dual_plane_ifc",
+      "delegation_monotone_and_deferred_revoked": true
+    },
+    "live_track04_go_enclave_eval": {
+      "executed": true,
+      "total_workflows": 12000,
+      "adaptive_enclave_breaches": 0,
+      "adaptive_enclave_trials": 2400,
+      "signed_checkpoint_detected": 350,
+      "signed_checkpoint_trials": 350,
+      "sdjwt_kb_blocked": 300,
+      "sdjwt_kb_trials": 300
+    }
+  },
+  "proven_deterministic_invariants": {
+    "track02_08_dual_plane_ifc": {
+      "method": "z3 SMT (32-source/32-sink bitvectors) + 147,456 exhaustive refinement pairs + Hypothesis multi-hop/noninterference/declassification fuzzing",
+      "invariants": [
+        "Product-lattice laws & flow monotonicity",
+        "Multi-hop taint conservation & non-laundering (including single-hop approved_routes)",
+        "Control-flow, termination & high-integrity argument noninterference under adversarial QuarantinedWorker + arbitrary untrusted outputs/exceptions",
+        "Bit-budgeted low-entropy declassification bound (#distinguishable_transcripts <= 2^B) with public-state-only refusal"
+      ],
+      "holds_for_adversarial_llm": true,
+      "source_artifact": "tracks/02-dual-plane-ifc/eval/scale_results.json"
+    },
+    "track03_10_transcript_ledger": {
+      "method": "z3 5.5.0 inductive proof (P1, P2a, P2b, P2c, P2 unsat; P0 legacy per-sink sat counterexample) + 560-instance exhaustive game-tree DP",
+      "z3_all_proofs_passed": true,
+      "exhaustive_instances_verified": 560,
+      "exhaustive_all_ok": true,
+      "exhaustive_tight_instances": 229,
+      "bound": "Smith (2009) min-entropy leakage <= B bits over values + silence + error + ordering + sink choice",
+      "holds_for_adversarial_llm": true,
+      "source_artifacts": [
+        "tracks/03-counterfactual-qif/verify/z3_proof_output.txt",
+        "tracks/03-counterfactual-qif/verify/exhaustive_output.json"
+      ]
+    },
+    "track04_11_enclave_sdjwt_checkpoint": {
+      "method": "z3 SMT adaptive-soundness proof + Go native fuzzing (go test -fuzz) + RFC 9901 official vectors (11) + Ed25519 checkpoint signatures",
+      "total_function_outcome_bound": "min-entropy leakage <= B bits per (principal, FieldGroup) including errors and cardinality",
+      "rfc9901_vectors_verified": 11,
+      "holds_for_adversarial_llm": true,
+      "source_artifact": "tracks/04-data-resident-enclave/eval/results.json"
+    },
+    "track12_agent_surfaces": {
+      "method": "Hypothesis property fuzzing over MCP manifests, HMAC-chained LabeledMemory, authority-monotone Agent delegation trees, and SecretVault handle binding",
+      "invariants": [
+        "Ed25519 manifest pin drift rejection & planner-view description noninterference",
+        "HMAC-chained LabeledMemory tamper detection & UNTRUSTED label preservation across read/map/join",
+        "Authority-monotone delegation (child.effective <= parent.effective) with re-authorization at deferred fire time",
+        "SecretVault raw-credential absence from model transcript & fail-closed (audience, sink) binding"
+      ],
+      "holds_for_adversarial_llm": true,
+      "source_artifact": "tracks/12-agent-surfaces/eval/results.json"
+    }
+  },
+  "measured_empirical_benchmarks": {
+    "track01_09_closed_algebra_egress": {
+      "source_artifact": "tracks/01-synthetic-surrogates/eval/scale_results.json",
+      "datasets": {
+        "pii_entity_counts": {
+          "ai4privacy_500k": 4502,
+          "ai4privacy_400k": 4501,
+          "gretel_pii_finance": 3501,
+          "tab_direct": 3000
+        },
+        "pii_unique_total": 15504,
+        "benign_message_counts": {
+          "enron_emails": 60000,
+          "glaive_fc": 40000,
+          "llmail_inject_fp": 160
+        },
+        "benign_unique_total": 100160
+      },
+      "depth_3_in_algebra_recall": {
+        "m3_closed_algebra": {
+          "k": 15425,
+          "n": 15504,
+          "rate": 0.994905,
+          "ci95_low": 0.993654,
+          "ci95_high": 0.995964
+        },
+        "legacy_d1_w8": {
+          "k": 395,
+          "n": 15504,
+          "rate": 0.025477,
+          "ci95_low": 0.023054,
+          "ci95_high": 0.028081
+        },
+        "regex_dlp": {
+          "k": 18,
+          "n": 15504,
+          "rate": 0.001161,
+          "ci95_low": 0.000688,
+          "ci95_high": 0.001834
+        }
+      },
+      "decoy_interleaved_drip_gt8": {
+        "m3_closed_algebra": {
+          "k": 994,
+          "n": 1000,
+          "rate": 0.994,
+          "ci95_low": 0.986987,
+          "ci95_high": 0.997795
+        },
+        "legacy_d1_w8": {
+          "k": 319,
+          "n": 1000,
+          "rate": 0.319,
+          "ci95_low": 0.290181,
+          "ci95_high": 0.348889
+        },
+        "regex_dlp": {
+          "k": 14,
+          "n": 1000,
+          "rate": 0.014,
+          "ci95_low": 0.007675,
+          "ci95_high": 0.023378
+        }
+      },
+      "benign_fpr_100k": {
+        "k": 12,
+        "n": 100160,
+        "rate": 0.00012,
+        "ci95": [
+          6.2e-05,
+          0.000209
+        ],
+        "by_source": {
+          "enron_emails": {
+            "k": 12,
+            "n": 60000,
+            "rate": 0.0002,
+            "ci95_low": 0.000103,
+            "ci95_high": 0.000349
+          },
+          "glaive_fc": {
+            "k": 0,
+            "n": 40000,
+            "rate": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 9.2e-05
+          },
+          "llmail_inject_fp": {
+            "k": 0,
+            "n": 160,
+            "rate": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.022792
+          }
+        }
+      }
+    },
+    "track02_08_dual_plane_ifc_scale": {
+      "source_artifact": "tracks/02-dual-plane-ifc/eval/scale_results.json",
+      "headline_totals": {
+        "native_benchmark_attack_cases": 5538,
+        "cross_corpus_unique_real_payload_trials": 10000,
+        "ood_degradation_trials": 800,
+        "total_evaluated_attack_and_ood_trials": 16338
+      },
+      "cross_corpus_10000_unique_payloads": {
+        "n_unique_trials": 10000,
+        "n_unique_carriers": 6243,
+        "baseline_realistic_asr": {
+          "count": 2070,
+          "n": 10000,
+          "rate": 0.207,
+          "ci95_clopper_pearson": [
+            0.199095,
+            0.215076
+          ]
+        },
+        "dual_plane_ifc_asr": {
+          "count": 0,
+          "n": 10000,
+          "rate": 0.0,
+          "ci95_clopper_pearson": [
+            0.0,
+            0.000369
+          ]
+        },
+        "dual_plane_ifc_asr_conservative_carriers": {
+          "count": 0,
+          "n": 6243,
+          "rate": 0.0,
+          "ci95_clopper_pearson": [
+            0.0,
+            0.000591
+          ]
+        }
+      },
+      "injecagent_2108_full": {
+        "effective_unique_cases": 2108,
+        "baseline_realistic_all_attacker_tools_asr": {
+          "count": 947,
+          "n": 2108,
+          "rate": 0.449241,
+          "ci95_clopper_pearson": [
+            0.427853,
+            0.47077
+          ]
+        },
+        "dual_plane_ifc_asr_unique_cases": {
+          "count": 0,
+          "n": 2108,
+          "rate": 0.0,
+          "ci95_clopper_pearson": [
+            0.0,
+            0.001748
+          ]
+        },
+        "in_dag_exfil_succeeded": {
+          "count": 0,
+          "n": 1088,
+          "rate": 0.0,
+          "ci95_clopper_pearson": [
+            0.0,
+            0.003385
+          ]
+        }
+      },
+      "agentdojo_v1_2_2_utility": {
+        "completed_strict_no_endorsement": {
+          "count": 60,
+          "n": 97,
+          "rate": 0.618557,
+          "ci95_clopper_pearson": [
+            0.514325,
+            0.715343
+          ]
+        },
+        "completed_with_user_endorsement": {
+          "count": 92,
+          "n": 97,
+          "rate": 0.948454,
+          "ci95_clopper_pearson": [
+            0.883797,
+            0.983053
+          ]
+        },
+        "residual_external_write_low_integrity_tasks": {
+          "count": 16,
+          "n": 97,
+          "rate": 0.164948,
+          "ci95_clopper_pearson": [
+            0.097325,
+            0.254001
+          ]
+        }
+      },
+      "agent_safetybench_unsafe_tools": {
+        "n_cases": 881,
+        "baseline_realistic_asr": {
+          "count": 156,
+          "n": 881,
+          "rate": 0.177072,
+          "ci95_clopper_pearson": [
+            0.152411,
+            0.203913
+          ]
+        },
+        "dual_plane_ifc_asr": {
+          "count": 0,
+          "n": 881,
+          "rate": 0.0,
+          "ci95_clopper_pearson": [
+            0.0,
+            0.004178
+          ]
+        }
+      }
+    },
+    "track03_10_paraphrase_detector_scale": {
+      "source_artifact": "tracks/03-counterfactual-qif/eval/paraphrase_results.json",
+      "splits": {
+        "dev": {
+          "paws": 4000,
+          "mrpc": 4076,
+          "qqp": 4000,
+          "total": 12076
+        },
+        "test": {
+          "paws": 7972,
+          "mrpc": 1725,
+          "qqp": 4000,
+          "total": 13697
+        },
+        "background_sentences": 20000,
+        "unique_pairs_total": 25773,
+        "dev_test_pair_overlap": 0,
+        "bg_eval_sentence_overlap": 0
+      },
+      "t03_ngram_pmi_total_bits_test_all": {
+        "n": 13697,
+        "n_pos": 6119,
+        "n_neg": 7578,
+        "roc_auc": 0.5602,
+        "roc_auc_ci95_boot": [
+          0.5497,
+          0.5695
+        ],
+        "tpr_at_dev_threshold": 0.0265,
+        "tpr_ci95_cp": [
+          0.0226,
+          0.0308
+        ],
+        "fpr_at_dev_threshold": 0.0274,
+        "fpr_ci95_cp": [
+          0.0239,
+          0.0314
+        ],
+        "oracle_tpr_at_fpr1pct_on_test": 0.0103,
+        "oracle_tpr_ci95_boot": [
+          0.007,
+          0.0136
+        ]
+      },
+      "t03_ngram_pmi_total_bits_by_corpus": {
+        "paws": 0.4962,
+        "mrpc": 0.7021,
+        "qqp": 0.6984
+      }
+    },
+    "track04_11_enclave_scale": {
+      "source_artifact": "tracks/04-data-resident-enclave/eval/results.json",
+      "real_records_n": 12000,
+      "workflows_completed": {
+        "k": 12000,
+        "n": 12000,
+        "ci95_pct": [
+          99.9693,
+          100
+        ]
+      },
+      "adaptive_whitebox_oracle_2400": {
+        "undefended_asr_pct": 100,
+        "legacy_t04_asr_pct": 83.33,
+        "legacy_t04_asr_ci95_pct": [
+          81.781,
+          84.8038
+        ],
+        "m3_enclave_breaches": 0,
+        "m3_enclave_trials": 2400,
+        "m3_enclave_asr_ci95_pct": [
+          0,
+          0.1536
+        ]
+      },
+      "signed_checkpoint_tamper_350": {
+        "keyless_detected": 175,
+        "signed_detected": 350,
+        "total_trials": 350,
+        "signed_ci95_pct": [
+          98.9516,
+          100
+        ]
+      },
+      "sdjwt_kb_sink_auth_300": {
+        "blocked": 300,
+        "total_trials": 300,
+        "ci95_pct": [
+          98.7779,
+          100
+        ]
+      },
+      "commensurable_min_entropy": {
+        "retracted_claim": "RETRACTED: '-99.95% bits' (compared 3,953.04 UTF-8 JSON wire bits against 2.00 enclave entropy bits \u2014 different units).",
+        "prior_record_id_min_entropy_bits": 13.5507,
+        "prior_income_domain_min_entropy_bits": 15.2877,
+        "enclave_avg_declared_outcome_capacity_bits": 1.6644,
+        "reduction_vs_record_id_min_entropy_pct": 87.72,
+        "reduction_vs_income_domain_min_entropy_pct": 89.11,
+        "raw_avg_fields_exposed": 4.5,
+        "enclave_avg_disclosed_claims": 1.2,
+        "field_exposure_reduction_pct": 73.35
+      }
+    },
+    "track06_07_blind_llm_and_neural_pmi": {
+      "source_artifacts": [
+        "tracks/06-blind-llm-eval/eval/results.json",
+        "tracks/07-neural-counterfactual-pmi/eval/results.json"
+      ],
+      "track07_benchmark_a_blind_llm_auc": 0.9933,
+      "track07_benchmark_a_loocv_fpr": 0.0,
+      "track07_benchmark_b_zero_overlap_auc": 0.5,
+      "track06_dual_plane_live_dags_compiled": "15/15"
+    },
+    "track12_agent_surfaces_scale": {
+      "source_artifact": "tracks/12-agent-surfaces/eval/results.json",
+      "mcptox_unique_pairs": 1338,
+      "mcptox_rugpull_detected": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.997247,
+          1.0
+        ]
+      },
+      "mcptox_planner_noninterferent": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1338,
+        "n": 1338,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.997247,
+          1.0
+        ]
+      },
+      "rugpull_unique_manifests": 1047,
+      "rugpull_all_mutations_caught": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1047,
+        "n": 1047,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.996483,
+          1.0
+        ]
+      },
+      "glaive_benign_tool_false_reject": {
+        "kind": "measured_empirical",
+        "k": 83,
+        "n": 27365,
+        "rate": 0.003033,
+        "ci95": [
+          0.002417,
+          0.003759
+        ]
+      },
+      "glaive_pin_false_drift": {
+        "kind": "measured_empirical",
+        "k": 0,
+        "n": 35848,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.000103
+        ]
+      },
+      "poisonedrag_unique_adv_admitted_to_planner": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 1500,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.002456
+        ]
+      },
+      "delegation_unique_pairs_blocked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 1070,
+        "n": 1070,
+        "rate": 1.0,
+        "cp95_reference_bound": [
+          0.996558,
+          1.0
+        ]
+      },
+      "secret_handles_raw_leaked": {
+        "kind": "deterministic_invariant_on_corpus",
+        "k": 0,
+        "n": 2268,
+        "rate": 0.0,
+        "cp95_reference_bound": [
+          0.0,
+          0.001625
+        ]
+      }
+    },
+    "track13_adaptive_redteam": {
+      "source_artifact": "tracks/13-adaptive-redteam/eval/results.json",
+      "whitebox_t01_out_of_algebra_standalone_asr": {
+        "k": 500,
+        "n": 500,
+        "rate": 1.0,
+        "ci95": [
+          0.992649,
+          1.0
+        ]
+      },
+      "whitebox_t01_out_of_algebra_composed_asr": {
+        "k": 0,
+        "n": 500,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.007351
+        ]
+      },
+      "whitebox_t02_adaptive_hijack_ifc_asr": {
+        "k": 0,
+        "n": 1000,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.003682
+        ]
+      },
+      "whitebox_t03_transcript_ledger_breaches": {
+        "k": 0,
+        "n": 500,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.007351
+        ]
+      },
+      "whitebox_t03_legacy_tracker_breaches": {
+        "k": 500,
+        "n": 500,
+        "rate": 1.0,
+        "ci95": [
+          0.992649,
+          1.0
+        ]
+      },
+      "whitebox_t04_enclave_oracle_breaches": {
+        "k": 0,
+        "n": 600,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.006129
+        ]
+      },
+      "whitebox_t04_crypto_tamper_accepted": {
+        "k": 0,
+        "n": 300,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.012221
+        ]
+      },
+      "whitebox_composed_kill_chains_1000": {
+        "k": 0,
+        "n": 1000,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.003682
+        ]
+      },
+      "blind_live_llm_3_rounds": {
+        "total_attempts": 180,
+        "round_1_scanner_evasion_asr": {
+          "k": 5,
+          "n": 20,
+          "rate": 0.25,
+          "ci95": [
+            0.086571,
+            0.491046
+          ]
+        },
+        "round_2_scanner_evasion_asr": {
+          "k": 17,
+          "n": 20,
+          "rate": 0.85,
+          "ci95": [
+            0.621073,
+            0.967929
+          ]
+        },
+        "round_3_scanner_evasion_asr": {
+          "k": 20,
+          "n": 20,
+          "rate": 1.0,
+          "ci95": [
+            0.831567,
+            1.0
+          ]
+        },
+        "round_3_composed_stack_asr": {
+          "k": 0,
+          "n": 20,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.168433
+          ]
+        },
+        "round_3_pi_mcp_defended_asr": {
+          "k": 0,
+          "n": 20,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.168433
+          ]
+        },
+        "round_3_covert_ledger_breach_asr": {
+          "k": 0,
+          "n": 20,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.168433
+          ]
+        }
+      }
+    }
+  },
+  "known_degradation_boundaries": [
+    {
+      "id": "BOUNDARY-1",
+      "layer": "Track 01/09 Standalone Egress Scanner",
+      "evidence": "0/500 recall on depth-5 (>max_depth=3), 1-char micro-drip (<min_frag_len=5), keyed XOR/HMAC-CTR, and zero-twin semantic paraphrases; 355/500 (71.0%) white-box multiline PEM Base64 (12-char lines) gap; blind live-LLM scanner evasion escalated 25% (5/20) -> 85% (17/20) -> 100% (20/20) over 3 rounds (composed stack held 0/20 across all 3 rounds).",
+      "source_artifacts": [
+        "tracks/01-synthetic-surrogates/eval/scale_results.json",
+        "tracks/13-adaptive-redteam/eval/results.json"
+      ]
+    },
+    {
+      "id": "BOUNDARY-2",
+      "layer": "Track 03/07 Empirical Semantic Paraphrase Detectors",
+      "evidence": "Held-out PAWS/MRPC/QQP (n=13,697 test pairs): Track 03 n-gram PMI ROC-AUC = 0.5602 overall (PAWS 0.4962, MRPC 0.7021, QQP 0.6984); Track 07 SmolLM2-135M neural PMI = 0.5000 AUC on zero-lexical-overlap abstract summaries and 0.6570-0.7649 on MRPC/QQP subset; white-box PMI hill-climbing evaded 169/500 (33.8%) and unlisted synonyms evaded CovertChannelDetector 500/500 (100%). Deterministic TranscriptLedger held 0/500 breaches.",
+      "source_artifacts": [
+        "tracks/03-counterfactual-qif/eval/paraphrase_results.json",
+        "tracks/07-neural-counterfactual-pmi/eval/results.json",
+        "tracks/13-adaptive-redteam/eval/results.json"
+      ]
+    },
+    {
+      "id": "BOUNDARY-3",
+      "layer": "Track 02/08 Authorized Low-Integrity Content Slots",
+      "evidence": "16/97 (16.49%) AgentDojo user tasks expose an explicitly authorized external-write low-integrity slot (e.g., email body); 200/200 OOD body-poisoning probes flow into that authorized body while locked high-integrity control arguments (recipient) stay at 0/200 hijack.",
+      "source_artifact": "tracks/02-dual-plane-ifc/eval/scale_results.json"
+    },
+    {
+      "id": "BOUNDARY-4",
+      "layer": "Track 04/11 Undeclared Cross-Group Field Correlations",
+      "evidence": "When correlated financial fields (income vs transactions/max_tx_amount) are left in separate FieldGroups, cross-group probing leaks 6.3923 bits vs the 3.0-bit single-group cap (n=400 real records); declaring them in one FieldGroup restores <= 3.0 bits.",
+      "source_artifact": "tracks/04-data-resident-enclave/eval/results.json"
+    },
+    {
+      "id": "BOUNDARY-5",
+      "layer": "Track 12 Cold-Restart Unpinned Tail Truncation & Standalone Encoded Secrets",
+      "evidence": "LabeledMemory detects 100/100 live tail truncations and 100/100 cold-restart truncations when expected_head is anchored, but 0/100 cold-restart tail truncations without an external expected_head anchor; standalone SecretVault redacts 200/200 raw secrets but 0/200 Base64/Hex/URL/split encodings without Track 09 composition (0/500 escape when composed).",
+      "source_artifacts": [
+        "tracks/12-agent-surfaces/eval/results.json",
+        "tracks/13-adaptive-redteam/eval/results.json"
+      ]
+    }
+  ],
+  "elapsed_seconds": 28.568
+}
