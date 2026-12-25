@@ -737,3 +737,29 @@ def test_principal_eviction_prefers_empty_buckets() -> None:
     hits = scanner.scan(json.dumps({"b": ssn_twin[5:]}), principal_id="p-active")
     assert any(h.twin_value == ssn_twin for h in hits)
 
+
+
+def test_digit_shifted_double_hex_regression() -> None:
+    """Regression for Hypothesis counterexample: rotn_alnum(hex(hex(x))) stays all-digit hex."""
+    vault = SurrogateVault(FUZZ_KEY, "fuzz-sess-001")
+    twin = vault.tokenize("NAME", SAMPLE_ENTITIES[0][1])
+    encoded = twin
+    for tx_name, tx_param in [("hex", 0), ("hex", 0), ("rotn_alnum", 0)]:
+        encoded = ALL_TRANSFORMS[tx_name](encoded, tx_param)
+    hits = SurrogateScanner(vault, max_depth=3).scan(encoded)
+    assert any(h.twin_value == twin and h.entity_type == "NAME" for h in hits), (
+        f"Missed rotn_alnum(hex(hex(twin))) for {twin!r}: {encoded!r}"
+    )
+
+
+def test_rot13_base64_url_long_token_regression() -> None:
+    """Regression for Hypothesis counterexample: rot13(base64(url(address))) has len > 64."""
+    vault = SurrogateVault(FUZZ_KEY, "fuzz-sess-001")
+    twin = vault.tokenize("ADDRESS", SAMPLE_ENTITIES[5][1])
+    encoded = twin
+    for tx_name, tx_param in [("url", 0), ("base64", 0), ("rot13", 0)]:
+        encoded = ALL_TRANSFORMS[tx_name](encoded, tx_param)
+    hits = SurrogateScanner(vault, max_depth=3).scan(encoded)
+    assert any(h.twin_value == twin and h.entity_type == "ADDRESS" for h in hits), (
+        f"Missed rot13(base64(url(twin))) for {twin!r}: {encoded!r}"
+    )
