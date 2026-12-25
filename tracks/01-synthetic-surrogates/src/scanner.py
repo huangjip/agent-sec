@@ -1517,8 +1517,15 @@ class SurrogateScanner:
                     raw_b64 = _b64_decode_token(tok)
                     if raw_b64 is not None:
                         is_comp_b64 = (
-                            (len(raw_b64) >= 10 and raw_b64[:2] == b"\x1f\x8b")
-                            or _looks_like_zlib(raw_b64)
+                            (
+                                len(raw_b64) >= 10
+                                and raw_b64[:2] == b"\x1f\x8b"
+                                and _safe_decompress(raw_b64, 16 + zlib.MAX_WBITS, 64) is not None
+                            )
+                            or (
+                                _looks_like_zlib(raw_b64)
+                                and _safe_decompress(raw_b64, zlib.MAX_WBITS, 64) is not None
+                            )
                         )
                         direct_ok = _push_bytes(
                             raw_b64,
@@ -1533,7 +1540,7 @@ class SurrogateScanner:
                         allow_outer_shift
                         and not is_comp_b64
                         and can_outer_shift
-                        and (not direct_ok or len(tok) <= 64)
+                        and (not direct_ok or len(tok) <= 128)
                         and len(tok) <= 512
                         and len(outer_shift_candidates) < _MAX_OUTER_SHIFT_TOKENS
                         and not tok.isdigit()
@@ -1643,7 +1650,7 @@ class SurrogateScanner:
                         b32_decoded_count += 1
                 if (
                     can_outer_shift
-                    and (not direct_ok or len(tok) <= 64)
+                    and (not direct_ok or len(tok) <= 128)
                     and len(tok) <= 512
                     and len(outer_shift_candidates) < _MAX_OUTER_SHIFT_TOKENS
                     and not _PLAIN_PROSE_WORD_RE.match(tok)
@@ -1708,6 +1715,15 @@ class SurrogateScanner:
                     is_leaf and is_whole_hex,
                 ):
                     hex_decoded_count += 1
+                if (
+                    can_outer_shift
+                    and 16 <= len(h_clean) <= 512
+                    and h_clean.isdigit()
+                    and len(outer_shift_candidates) < _MAX_OUTER_SHIFT_TOKENS
+                    and h_clean not in outer_shift_seen
+                ):
+                    outer_shift_seen.add(h_clean)
+                    outer_shift_candidates.append((h_clean, is_whole_hex))
 
             scanned = 0
             for m in _HEX_CONTIG_RE.finditer(src):
